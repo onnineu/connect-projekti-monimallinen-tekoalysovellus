@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { AIS, type Ai, type ModelInfo } from '../../shared/ais.ts';
 import { getModels } from '../lib/api.ts';
+import { IN_CLAUDE } from '../lib/claude.ts';
+import { CLAUDE_MODELS } from '../lib/claudeModels.ts';
 import { db } from '../lib/db.ts';
 
 interface ModelList {
@@ -34,11 +36,12 @@ export const useModels = create<ModelsState>()((set, get) => {
   };
 
   return {
-    lists: {},
-    models: [],
+    lists: IN_CLAUDE ? { claude: { models: CLAUDE_MODELS, fetchedAt: Date.now() } } : {},
+    models: IN_CLAUDE ? CLAUDE_MODELS : [],
     loading: {},
 
     init: async () => {
+      if (IN_CLAUDE) return;
       try {
         const database = await db();
         void database.delete('cache', 'models-en'); // OpenRouterin lista, jota ei enää käytetä.

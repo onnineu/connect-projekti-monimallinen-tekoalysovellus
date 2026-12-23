@@ -1,8 +1,6 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/figtree';
 
-@custom-variant hover (@media (hover: hover) { &:hover });
-
 :root {
   color-scheme: dark;
   --canvas: #0f1218;
@@ -23,7 +21,7 @@
   --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px rgb(0 0 0 / 0.35);
 }
 
-[data-theme='light'] {
+[data-look='light'] {
   color-scheme: light;
   --canvas: #f7f8fa;
   --surface: #ffffff;

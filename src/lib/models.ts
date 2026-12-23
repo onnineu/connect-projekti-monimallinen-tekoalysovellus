@@ -1,5 +1,6 @@
 import { AIS, aiOf, nameFromId, PREFIX, type Ai, type ModelInfo } from '../../shared/ais.ts';
 import { AI_INFO } from './ais.ts';
+import { IN_CLAUDE } from './claude.ts';
 
 /** Vastauksessa mallin nimen perässä voi olla julkaisuaika: "gpt-6.2-sol-2026-10-05". Kyse on samasta mallista. */
 const withoutDate = (id: string) => id.replace(/-(\d{8}|\d{4}-\d{2}-\d{2}|\d{2}-\d{4})$/, '');
@@ -8,6 +9,9 @@ export function findModel(models: ModelInfo[], id: string | null | undefined): M
   if (!id) return undefined;
   return models.find((m) => m.id === id) ?? models.find((m) => withoutDate(m.id) === withoutDate(id));
 }
+
+/** Tekoälyt, joihin tästä versiosta saa yhteyden. */
+export const REACHABLE: readonly Ai[] = IN_CLAUDE ? ['claude'] : AIS;
 
 /** Tekoäly ilman tarkkaa mallia, esim. "anthropic/". Käytössä, kunnes mallilista on saatu. */
 export const anyModel = (ai: Ai) => PREFIX[ai];
@@ -50,5 +54,12 @@ export function searchModels(models: ModelInfo[], query: string): ModelInfo[] {
 
 /** Tekoäly, jota tarjotaan seuraavaksi: ensin yhdistetyt ja sellaiset, jotka eivät vielä ole käytössä. */
 export function nextAi(connected: Ai[], used: (Ai | null)[]): Ai {
-  return [...connected, ...AIS].find((ai) => !used.includes(ai)) ?? connected[0] ?? 'claude';
+  return [...connected, ...REACHABLE].find((ai) => !used.includes(ai)) ?? connected[0] ?? 'claude';
+}
+
+/** Rinnalle avattava malli: ensin uusi tekoäly, ja kun kaikki ovat jo käytössä, saman tekoälyn toinen malli. */
+export function nextModel(models: ModelInfo[], connected: Ai[], used: string[]): string {
+  const ai = nextAi(connected, used.map(aiOf));
+  if (!used.some((id) => aiOf(id) === ai)) return anyModel(ai);
+  return models.find((m) => aiOf(m.id) === ai && !used.includes(m.id))?.id ?? anyModel(ai);
 }

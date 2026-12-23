@@ -1,6 +1,7 @@
 import { aiOf } from '../../shared/ais.ts';
 import type { ApiError, ErrorCode } from '../../shared/errors.ts';
 import { AI_INFO } from './ais.ts';
+import { IN_CLAUDE } from './claude.ts';
 
 export type ErrorAction = 'connect' | 'billing' | 'keys' | 'pickModel' | 'retry';
 
@@ -89,13 +90,37 @@ const TEXTS: Record<ErrorCode, ErrorText> = {
   },
 };
 
+/** Claudessa julkaistussa versiossa ei ole avaimia, joten osa virheistä tarkoittaa eri asiaa. */
+const TEXTS_IN_CLAUDE: Partial<Record<ErrorCode, ErrorText>> = {
+  not_connected: {
+    title: 'Claude isn’t connected',
+    help: 'Open this page on claude.ai or in the Claude app, sign in and reload the page.',
+    actions: ['retry'],
+  },
+  forbidden: {
+    title: 'Connect AI isn’t allowed to use Claude',
+    help: 'Reload the page, send your message again and allow it when Claude asks. Some organizations don’t allow this.',
+    actions: [],
+  },
+  spend_limit: {
+    title: 'You’ve reached your Claude usage limit',
+    help: 'Wait for the limit to reset or switch to a lighter model.',
+    actions: ['retry', 'pickModel'],
+  },
+  rate_limited: {
+    title: 'Too many questions at once',
+    help: 'Wait a moment and try again.',
+    actions: ['retry'],
+  },
+};
+
 export function describeError(error: ApiError, model: string): ErrorText {
   const ai = aiOf(model);
   const { name, company } = ai ? AI_INFO[ai] : { name: 'This AI', company: 'the provider' };
   const fill = (text: string) => text.replaceAll('{ai}', name).replaceAll('{company}', company);
 
   // Vanhoissa keskusteluissa voi olla virhekoodeja, joita ei enää käytetä.
-  const text = TEXTS[error.code] ?? TEXTS.server;
+  const text = (IN_CLAUDE && TEXTS_IN_CLAUDE[error.code]) || (TEXTS[error.code] ?? TEXTS.server);
   let help = fill(text.help);
   if (error.code === 'network' && typeof navigator !== 'undefined' && !navigator.onLine) {
     return { ...text, title: 'You’re offline', help: 'Connect to the internet and try again.' };

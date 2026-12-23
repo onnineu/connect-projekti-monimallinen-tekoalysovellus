@@ -79,7 +79,7 @@ function ConnectionButton() {
     );
   }
 
-  if (connection === 'unknown') {
+  if (connection === 'unknown' || connection === 'unreachable') {
     if (!offline) return null;
     return (
       <button

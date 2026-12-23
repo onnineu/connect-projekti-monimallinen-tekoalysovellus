@@ -2,6 +2,7 @@ import { Merge, Plus, X } from 'lucide-react';
 import { useRef } from 'react';
 import { aiOf } from '../../shared/ais.ts';
 import { AI_INFO } from '../lib/ais.ts';
+import { IN_CLAUDE } from '../lib/claude.ts';
 import { useReveal } from '../lib/motion.ts';
 import type { Comparison } from '../lib/types.ts';
 import { useConnection, useCurrentModel } from '../store/auth.ts';
@@ -26,7 +27,8 @@ function NewComparison() {
       <div ref={content} className="mx-auto flex min-h-full max-w-2xl flex-col justify-center px-4 py-10 sm:px-6">
         <h2 className="text-[28px] leading-tight font-bold tracking-tight text-balance sm:text-4xl">Ask several models the same thing</h2>
         <p className="mt-3 text-soft sm:text-base">
-          See the answers side by side and combine the best parts into one. Each answer uses that AI’s own key.
+          See the answers side by side and combine the best parts into one.{' '}
+          {IN_CLAUDE ? 'Every answer counts toward your Claude usage limits.' : 'Each answer uses that AI’s own key.'}
         </p>
 
         <ul aria-label="Models to compare" className="mt-7 flex flex-wrap gap-2">
@@ -161,7 +163,7 @@ function Results({ comparison }: { comparison: Comparison }) {
             ? 'You can combine them once the answers are ready.'
             : chosen < 2
               ? 'Choose at least two answers to combine.'
-              : `Combines ${chosen} answers. You pay for this answer too.`}
+              : `Combines ${chosen} answers. ${IN_CLAUDE ? 'This also uses your Claude limits.' : 'You pay for this answer too.'}`}
         </p>
         <ModelButton model={mergeModel ?? ''} onPick={setMergeModel} label="Change the model that combines" disabled={merging} className="max-sm:basis-full max-sm:justify-start max-sm:border max-sm:border-line" />
         <Button variant="primary" disabled={waiting || merging || chosen < 2} onClick={startMerge} className="whitespace-nowrap max-sm:basis-full">

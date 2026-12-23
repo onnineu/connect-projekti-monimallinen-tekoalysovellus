@@ -3,6 +3,7 @@ import { useId, useState, type FormEvent } from 'react';
 import { aiOf, type Ai } from '../../shared/ais.ts';
 import type { ApiError } from '../../shared/errors.ts';
 import { AI_INFO } from '../lib/ais.ts';
+import { IN_CLAUDE } from '../lib/claude.ts';
 import { describeError } from '../lib/errorTexts.ts';
 import { anyModel } from '../lib/models.ts';
 import { useAuth, useConnection } from '../store/auth.ts';
@@ -16,7 +17,41 @@ import { ErrorBox } from './ErrorNotice.tsx';
 
 export function ConnectDialog() {
   const ai = useUi((s) => s.connecting);
-  return ai && <ConnectionDialog key={ai} ai={ai} />;
+  if (!ai) return null;
+  return IN_CLAUDE ? <InClaudeDialog ai={ai} /> : <ConnectionDialog key={ai} ai={ai} />;
+}
+
+/** Claudessa julkaistussa versiossa ei yhdistetä avaimella: Claude toimii katsojan omalla tilillä, muut eivät toimi. */
+function InClaudeDialog({ ai }: { ai: Ai }) {
+  const { name, company } = AI_INFO[ai];
+  const connection = useConnection(ai);
+  const text = {
+    unreachable: {
+      title: `${name} isn’t available here`,
+      body: `This version of Connect AI runs inside Claude, and Claude blocks connections to ${company}. ${name} needs the separate web version of Connect AI, which isn’t open yet.`,
+    },
+    rejected: {
+      title: 'Claude isn’t allowed yet',
+      body: 'Reload the page, send your message again and allow it when Claude asks. Some organizations don’t allow this.',
+    },
+    connected: {
+      title: 'Claude is connected',
+      body: 'Answers come from Claude through your own Claude account, so you don’t need a key. They count toward your Claude usage limits. Claude asks for your permission the first time.',
+    },
+  }[connection as string] ?? {
+    title: 'Claude isn’t connected',
+    body: 'Open this page on claude.ai or in the Claude app and sign in there. Then you can chat without a key.',
+  };
+  return (
+    <Dialog title={text.title} onClose={() => useUi.getState().setConnect(null)}>
+      <div className="px-5 pb-5">
+        <p className="text-soft">{text.body}</p>
+        <Button className="mt-5 w-full" onClick={() => useUi.getState().setConnect(null)}>
+          Close
+        </Button>
+      </div>
+    </Dialog>
+  );
 }
 
 function ConnectionDialog({ ai }: { ai: Ai }) {

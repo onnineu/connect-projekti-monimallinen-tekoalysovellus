@@ -6,6 +6,7 @@ import { ModelPicker } from './components/ModelPicker.tsx';
 import { ConfirmDialog, RenameDialog, Toasts } from './components/Overlays.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { TopBar } from './components/TopBar.tsx';
+import { IN_CLAUDE, keepTyped } from './lib/claude.ts';
 import { setSaveErrorHandler } from './lib/db.ts';
 import { useAuth } from './store/auth.ts';
 import { useChats } from './store/chats.ts';
@@ -53,6 +54,16 @@ export function startApp(): void {
     .getState()
     .init()
     .then(() => useChats.getState().init());
+
+  if (IN_CLAUDE) {
+    keepTyped(
+      () => ({ question: useCompare.getState().question, drafts: useChats.getState().drafts }),
+      ({ question, drafts }) => {
+        if (question) useCompare.setState({ question });
+        if (drafts) useChats.setState((s) => ({ drafts: { ...drafts, ...s.drafts } }));
+      },
+    );
+  }
 
   window.addEventListener('online', () => void useAuth.getState().refresh());
   // Yhteys on voinut muuttua toisessa välilehdessä.

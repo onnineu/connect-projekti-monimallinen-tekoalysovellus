@@ -1,11 +1,15 @@
-import { create } from 'zustand';
+import { create, type StateCreator } from 'zustand';
+import { IN_CLAUDE } from '../lib/claude.ts';
 import { splitForSpeech, toPlainText } from '../lib/plainText.ts';
 import { languageName, pickVoice, speechLanguage } from '../lib/speechLanguage.ts';
+import { claudeSpeech } from './claudeSpeech.ts';
 import { useUi } from './ui.ts';
 
 /* ---------- Vastauksen lukeminen ääneen ---------- */
 
-interface SpeechState {
+export interface SpeechState {
+  /** false = lukemista ei ole tässä näkymässä, joten painiketta ei näytetä. */
+  available: boolean;
   /** Vastaus, jota luetaan. Vain yksi kerrallaan. */
   playing: string | null;
   paused: boolean;
@@ -38,7 +42,7 @@ async function loadVoices(engine: SpeechSynthesis): Promise<SpeechSynthesisVoice
   });
 }
 
-export const useSpeech = create<SpeechState>()((set, get) => {
+const browserSpeech: StateCreator<SpeechState> = (set, get) => {
   const problem = (title: string, help: string) => useUi.getState().toast({ kind: 'error', title, help });
 
   const speakFrom = (engine: SpeechSynthesis) => {
@@ -74,6 +78,7 @@ export const useSpeech = create<SpeechState>()((set, get) => {
   };
 
   return {
+    available: true,
     playing: null,
     paused: false,
 
@@ -127,4 +132,6 @@ export const useSpeech = create<SpeechState>()((set, get) => {
       set({ playing: null, paused: false });
     },
   };
-});
+};
+
+export const useSpeech = create<SpeechState>()(IN_CLAUDE ? claudeSpeech : browserSpeech);

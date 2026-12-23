@@ -76,7 +76,7 @@ export const useUi = create<UiState>()((set, get) => ({
   },
   setTheme: (theme) => {
     writeSetting('theme', theme);
-    document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.look = theme;
     set({ theme });
   },
   setSidebar: (sidebarOpen) => set({ sidebarOpen }),

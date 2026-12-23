@@ -59,10 +59,12 @@ export function StopButton({ onStop, label }: { onStop: () => void; label: strin
 }
 
 function SpeechControls({ id, text }: { id: string; text: string }) {
+  const available = useSpeech((s) => s.available);
   const playing = useSpeech((s) => s.playing === id);
   const paused = useSpeech((s) => s.paused);
   const { play, pause, resume, stop } = useSpeech.getState();
 
+  if (!available) return null;
   if (!playing) {
     return (
       <Button variant="quiet" onClick={() => void play(id, text)}>

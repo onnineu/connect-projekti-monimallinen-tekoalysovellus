@@ -1,6 +1,7 @@
-import { Menu as MenuIcon, Plus, TriangleAlert } from 'lucide-react';
+import { Lock, Menu as MenuIcon, Plus, Share, TriangleAlert } from 'lucide-react';
 import { AIS, aiOf, type Ai } from '../../shared/ais.ts';
 import { AI_INFO } from '../lib/ais.ts';
+import { IN_CLAUDE } from '../lib/claude.ts';
 import { useConnection, useCurrentModel, type Connection } from '../store/auth.ts';
 import { useChats } from '../store/chats.ts';
 import { useUi } from '../store/ui.ts';
@@ -25,11 +26,35 @@ export function AiRail() {
           <RailItem key={ai} ai={ai} active={ai === active} />
         ))}
       </ul>
+      {IN_CLAUDE && <ShareButton />}
     </nav>
   );
 }
 
+/** Claude avaa oman jakovalikkonsa tästä. Painike näkyy vain niille, jotka saavat jakaa sivun. */
+function ShareButton() {
+  return (
+    <claude-share hidden className="mt-auto mb-3">
+      <button type="button" className="flex flex-col items-center gap-1 text-soft hover:text-ink">
+        <span className="flex size-10 items-center justify-center rounded-xl hover:bg-raised">
+          <Share size={18} aria-hidden="true" />
+        </span>
+        <span className="text-[11px] leading-none font-medium sm:text-xs sm:leading-none">Share</span>
+      </button>
+    </claude-share>
+  );
+}
+
+declare module 'react' {
+  namespace JSX {
+    interface IntrinsicElements {
+      'claude-share': React.HTMLAttributes<HTMLElement>;
+    }
+  }
+}
+
 const HINTS: Record<Connection, (name: string) => string> = {
+  unreachable: (name) => `${name} isn’t available here`,
   unknown: (name) => name,
   none: (name) => `Connect ${name}`,
   rejected: (name) => `Reconnect ${name}`,
@@ -42,7 +67,7 @@ function RailItem({ ai, active }: { ai: Ai; active: boolean }) {
   const hint = HINTS[connection](name);
 
   const onClick = () => {
-    if (connection === 'none' || connection === 'rejected') {
+    if (connection !== 'connected' && connection !== 'unknown') {
       useUi.getState().setConnect(ai);
       return;
     }
@@ -62,7 +87,7 @@ function RailItem({ ai, active }: { ai: Ai; active: boolean }) {
         className="group flex w-full flex-col items-center gap-1 py-1.5"
       >
         <span className={`relative flex size-11 items-center justify-center rounded-xl transition-colors group-hover:bg-raised ${active ? 'bg-raised' : ''}`}>
-          <span className={connection === 'none' ? 'opacity-55 transition-opacity group-hover:opacity-100' : ''}>
+          <span className={connection === 'none' || connection === 'unreachable' ? 'opacity-55 transition-opacity group-hover:opacity-100' : ''}>
             <AiLogo ai={ai} size={26} />
           </span>
           <Badge connection={connection} />
@@ -80,6 +105,13 @@ function Badge({ connection }: { connection: Connection }) {
     return (
       <span className={`${style} size-5 bg-accent-fill text-white`}>
         <Plus size={12} strokeWidth={3} aria-hidden="true" />
+      </span>
+    );
+  }
+  if (connection === 'unreachable') {
+    return (
+      <span className={`${style} size-5 bg-raised text-soft`}>
+        <Lock size={10} strokeWidth={3} aria-hidden="true" />
       </span>
     );
   }

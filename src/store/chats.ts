@@ -3,10 +3,11 @@ import { aiOf, type Ai } from '../../shared/ais.ts';
 import { newAnswer, runAnswer, settleAnswer } from '../lib/answer.ts';
 import { cancelSave, db, saveSoon } from '../lib/db.ts';
 import { titleFrom } from '../lib/format.ts';
-import { anyModel, nextAi } from '../lib/models.ts';
+import { anyModel, nextAi, nextModel } from '../lib/models.ts';
 import type { OutgoingMessage } from '../lib/stream.ts';
 import type { AssistantMessage, Chat, Message } from '../lib/types.ts';
 import { connectedAis, currentModel, ensureReady, noteError, questionFor } from './auth.ts';
+import { useModels } from './models.ts';
 import { readSetting, useUi, writeSetting } from './ui.ts';
 
 export const MAX_PANELS = 4;
@@ -145,8 +146,8 @@ export const useChats = create<ChatsState>()((set, get) => {
       const chat: Chat = {
         id: crypto.randomUUID(),
         title: NEW_TITLE,
-        // Rinnalle avataan ensin sellainen tekoäly, joka ei ole vielä näkyvissä.
-        model: model ?? (beside ? anyModel(nextAi(connectedAis(), open.map((id) => aiOf(chats[id]?.model)))) : (current?.model ?? anyModel(nextAi(connectedAis(), [])))),
+        // Rinnalle avataan ensin sellainen tekoäly tai malli, joka ei ole vielä näkyvissä.
+        model: model ?? (beside ? nextModel(useModels.getState().models, connectedAis(), open.map((id) => currentModel(chats[id]?.model ?? ''))) : (current?.model ?? anyModel(nextAi(connectedAis(), [])))),
         messages: [],
         createdAt: now,
         updatedAt: now,

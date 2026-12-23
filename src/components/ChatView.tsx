@@ -1,6 +1,7 @@
 import { ArrowDown, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { aiOf } from '../../shared/ais.ts';
+import { IN_CLAUDE } from '../lib/claude.ts';
 import { modelName } from '../lib/models.ts';
 import { useReveal } from '../lib/motion.ts';
 import type { Chat } from '../lib/types.ts';
@@ -187,10 +188,14 @@ function EmptyChat({ model, compact }: { model: string; compact: boolean }) {
       )}
       <p className="mt-2.5 text-soft sm:text-base">
         {missing
-          ? `Press a logo on the left to connect Claude, ChatGPT or Gemini.`
+          ? IN_CLAUDE
+            ? 'Open this page in Claude to get answers.'
+            : 'Press a logo on the left to connect Claude, ChatGPT or Gemini.'
           : compact
             ? 'This chat has its own model and its own history.'
-            : `${name} answers. Press a logo on the left to switch.`}
+            : IN_CLAUDE
+              ? `${name} answers through your own Claude account.`
+              : `${name} answers. Press a logo on the left to switch.`}
       </p>
     </div>
   );

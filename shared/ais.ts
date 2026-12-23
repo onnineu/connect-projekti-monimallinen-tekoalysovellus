@@ -22,6 +22,8 @@ export interface ModelInfo {
   /** Vastauksen enimmäispituus tokeneina. */
   maxOutput: number | null;
   reasoning: boolean;
+  /** Lyhyt kuvaus mallivalikkoon. */
+  about?: string;
   /** Jos malli kieltäytyy, toinen saman yrityksen malli voi vastata sen puolesta (vain Claude). */
   fallback?: boolean;
 }

@@ -3,14 +3,18 @@ import { AIS, aiOf, type Ai } from '../../shared/ais.ts';
 import type { ApiError } from '../../shared/errors.ts';
 import { AI_INFO } from '../lib/ais.ts';
 import { forgetKey, getKeys, saveKey, toApiError, type KeyHints } from '../lib/api.ts';
+import { IN_CLAUDE, use } from '../lib/claude.ts';
 import { describeError } from '../lib/errorTexts.ts';
-import { anyModel, findModel, isExact, resolveModel } from '../lib/models.ts';
+import { anyModel, findModel, isExact, REACHABLE, resolveModel } from '../lib/models.ts';
 import type { Question } from '../lib/stream.ts';
 import { isStale, useModels } from './models.ts';
 import { useUi } from './ui.ts';
 
-/** none = ei yhdistetty, rejected = yritys ei enää hyväksy avainta, unknown = tilaa ei ole vielä saatu selville. */
-export type Connection = 'unknown' | 'none' | 'connected' | 'rejected';
+/**
+ * none = ei yhdistetty, rejected = yritys ei enää hyväksy avainta, unknown = tilaa ei ole vielä saatu selville,
+ * unreachable = tästä versiosta ei saa yhteyttä tähän tekoälyyn.
+ */
+export type Connection = 'unreachable' | 'unknown' | 'none' | 'connected' | 'rejected';
 
 interface AuthState {
   /** offline = tilaa ei saatu tarkistettua, mutta viestejä voi silti yrittää lähettää. */
@@ -29,6 +33,11 @@ export const useAuth = create<AuthState>()((set, get) => ({
   rejected: {},
 
   refresh: async () => {
+    if (IN_CLAUDE) {
+      const claude = (await use('sample')) ? 'account' : null;
+      set({ phase: 'ready', keys: { ...get().keys, claude } });
+      return;
+    }
     try {
       const keys = await getKeys();
       set({ phase: 'ready', keys });
@@ -78,6 +87,7 @@ export const useAuth = create<AuthState>()((set, get) => ({
 }));
 
 function connectionOf({ phase, keys, rejected }: AuthState, ai: Ai): Connection {
+  if (!REACHABLE.includes(ai)) return 'unreachable';
   if (rejected[ai]) return 'rejected';
   if (keys[ai]) return 'connected';
   return phase === 'ready' ? 'none' : 'unknown';
@@ -101,7 +111,7 @@ export function ensureReady(models: string[]): boolean {
   for (const model of models) {
     const ai = aiOf(model) ?? firstAi();
     const connection = connectionOf(useAuth.getState(), ai);
-    if (connection === 'none' || connection === 'rejected') {
+    if (connection !== 'connected' && connection !== 'unknown') {
       useUi.getState().setConnect(ai);
       return false;
     }
@@ -125,6 +135,7 @@ export function questionFor(model: string, messages: Question['messages']): Ques
 /** Huomaa virheestä, jos avain on lakannut toimimasta tai yhteys on poistunut. */
 export function noteError(ai: Ai | null, error: ApiError | null): void {
   if (!ai || !error) return;
-  if (error.code === 'invalid_key') useAuth.setState((s) => ({ rejected: { ...s.rejected, [ai]: true } }));
+  // Claude ei kysy kieltäytyneeltä lupaa uudelleen ennen kuin sivu ladataan uudelleen.
+  if (error.code === 'invalid_key' || (IN_CLAUDE && error.code === 'forbidden')) useAuth.setState((s) => ({ rejected: { ...s.rejected, [ai]: true } }));
   else if (error.code === 'not_connected') useAuth.setState((s) => ({ keys: { ...s.keys, [ai]: null } }));
 }

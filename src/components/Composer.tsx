@@ -1,5 +1,6 @@
 import { ArrowUp, Mic, Square } from 'lucide-react';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { IN_CLAUDE } from '../lib/claude.ts';
 import { useDictation } from '../lib/useDictation.ts';
 
 interface Props {
@@ -69,11 +70,12 @@ export function Composer({ value, onChange, onSubmit, onStop, streaming, disable
         </div>
         <button
           type="button"
+          hidden={IN_CLAUDE && !dictation.supported}
           onClick={dictation.toggle}
           aria-pressed={dictation.listening}
           aria-label={dictation.listening ? 'Stop dictation' : 'Dictate message'}
-          title={dictation.listening ? 'Stop dictation' : 'Dictate a message. Your browser may use an online service to recognize speech.'}
-          className={`inline-flex size-9 shrink-0 items-center justify-center rounded-full transition-colors ${dictation.listening ? 'bg-danger-tint text-danger' : 'text-soft hover:bg-raised hover:text-ink'}`}
+          title={dictation.listening ? 'Stop dictation' : IN_CLAUDE ? 'Dictate a message' : 'Dictate a message. Your browser may use an online service to recognize speech.'}
+          className={`inline-flex size-9 shrink-0 items-center justify-center rounded-full transition-colors [&[hidden]]:hidden ${dictation.listening ? 'bg-danger-tint text-danger' : 'text-soft hover:bg-raised hover:text-ink'}`}
         >
           <Mic size={18} />
         </button>

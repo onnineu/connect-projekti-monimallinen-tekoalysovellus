@@ -2,6 +2,7 @@ import { Check, RefreshCw, Search } from 'lucide-react';
 import { useState } from 'react';
 import { AIS, aiOf, type Ai, type ModelInfo } from '../../shared/ais.ts';
 import { AI_INFO } from '../lib/ais.ts';
+import { IN_CLAUDE } from '../lib/claude.ts';
 import { formatDate, formatTokens } from '../lib/format.ts';
 import { searchModels } from '../lib/models.ts';
 import { useAuth, useConnection } from '../store/auth.ts';
@@ -27,7 +28,7 @@ function PickerDialog({ current, onPick }: { current: string; onPick: (id: strin
 
   return (
     <Dialog title="Choose a model" onClose={close} className="max-w-xl">
-      <div className="px-5">
+      <div className="px-5" hidden={IN_CLAUDE}>
         <label className="flex h-10 items-center gap-2.5 rounded-lg border border-line bg-canvas px-3 focus-within:border-accent">
           <Search size={16} className="text-soft" aria-hidden="true" />
           <input
@@ -61,7 +62,7 @@ function PickerDialog({ current, onPick }: { current: string; onPick: (id: strin
         </div>
       </div>
 
-      <div className="h-[min(26rem,52dvh)] overflow-y-auto p-2">
+      <div className={`${IN_CLAUDE ? 'max-h-[60dvh]' : 'h-[min(26rem,52dvh)]'} overflow-y-auto p-2`}>
         {found.map((model) => (
           <ModelRow
             key={model.id}
@@ -80,7 +81,7 @@ function PickerDialog({ current, onPick }: { current: string; onPick: (id: strin
             <EmptyList ai={ai} />
           ))}
       </div>
-      {!searching && found.length > 0 && <ListFooter ai={ai} />}
+      {!IN_CLAUDE && !searching && found.length > 0 && <ListFooter ai={ai} />}
     </Dialog>
   );
 }
@@ -134,7 +135,7 @@ function ListFooter({ ai }: { ai: Ai }) {
 }
 
 function ModelRow({ model, selected, onPick }: { model: ModelInfo; selected: boolean; onPick: () => void }) {
-  const facts = [model.contextLength && `Reads up to ${formatTokens(model.contextLength)}`, model.reasoning && 'Reasoning'].filter(Boolean);
+  const facts = [model.about, model.contextLength && `Reads up to ${formatTokens(model.contextLength)}`, model.reasoning && 'Reasoning'].filter(Boolean);
   return (
     <button
       type="button"

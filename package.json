@@ -10,10 +10,12 @@
   "scripts": {
     "dev": "concurrently -k -n palvelin,sivu \"tsx watch server/node.ts\" \"vite\"",
     "build": "tsc --noEmit && vite build && vite build -c vite.edge.config.ts",
+    "build:claude": "vite build -c vite.claude.config.ts",
     "start": "NODE_ENV=production tsx server/node.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "node tests/e2e/run.mjs"
+    "test:e2e": "node tests/e2e/run.mjs",
+    "test:claude": "node tests/e2e/claude.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

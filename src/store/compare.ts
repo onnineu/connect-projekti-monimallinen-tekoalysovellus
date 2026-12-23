@@ -1,10 +1,12 @@
 import { create } from 'zustand';
-import { AIS, aiOf } from '../../shared/ais.ts';
+import { aiOf } from '../../shared/ais.ts';
 import { newAnswer, runAnswer, settleAnswer } from '../lib/answer.ts';
 import { cancelSave, db, saveSoon } from '../lib/db.ts';
 import { titleFrom } from '../lib/format.ts';
 import { mergeMessages } from '../lib/mergePrompt.ts';
-import { anyModel, modelName, nextAi } from '../lib/models.ts';
+import { IN_CLAUDE } from '../lib/claude.ts';
+import { CLAUDE_MODELS } from '../lib/claudeModels.ts';
+import { anyModel, modelName, nextModel, REACHABLE } from '../lib/models.ts';
 import type { Answer, CompareAnswer, Comparison } from '../lib/types.ts';
 import { connectedAis, currentModel, ensureReady, noteError, questionFor } from './auth.ts';
 import { useModels } from './models.ts';
@@ -78,7 +80,7 @@ export const useCompare = create<CompareState>()((set, get) => {
     comparisons: {},
     current: readSetting('comparison'),
     question: '',
-    models: AIS.map(anyModel),
+    models: IN_CLAUDE ? CLAUDE_MODELS.slice(0, MAX_MODELS).map((m) => m.id) : REACHABLE.map(anyModel),
     mergeModel: readSetting('mergeModel'),
 
     init: async () => {
@@ -96,7 +98,7 @@ export const useCompare = create<CompareState>()((set, get) => {
     setModelAt: (index, model) => set({ models: get().models.map((m, i) => (i === index ? model : m)) }),
     addModel: () => {
       const { models } = get();
-      if (models.length < MAX_MODELS) set({ models: [...models, anyModel(nextAi(connectedAis(), models.map(aiOf)))] });
+      if (models.length < MAX_MODELS) set({ models: [...models, nextModel(useModels.getState().models, connectedAis(), models.map(currentModel))] });
     },
     removeModelAt: (index) => {
       if (get().models.length > MIN_MODELS) set({ models: get().models.filter((_, i) => i !== index) });

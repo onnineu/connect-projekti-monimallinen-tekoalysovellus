@@ -2,6 +2,8 @@ import { createParser } from 'eventsource-parser';
 import { aiOf, type Ai } from '../../shared/ais.ts';
 import type { ApiError } from '../../shared/errors.ts';
 import { ConnectError, post } from './api.ts';
+import { askClaude } from './askClaude.ts';
+import { IN_CLAUDE } from './claude.ts';
 import { READERS, type StreamState } from './streamFormats.ts';
 
 export interface OutgoingMessage {
@@ -18,13 +20,14 @@ export interface Question {
 }
 
 /** Kutsutaan enintään noin 20 kertaa sekunnissa, jotta usean mallin striimit eivät hidasta sivua. */
-type OnUpdate = (update: { content: string; actualModel: string | null }) => void;
+export type OnUpdate = (update: { content: string; actualModel: string | null }) => void;
 export type StreamResult = Pick<StreamState, 'content' | 'actualModel' | 'tokens' | 'truncated'>;
 
 const UPDATE_INTERVAL_MS = 50;
 
 /** Kysyy mallilta ja lukee vastauksen sitä mukaa kun se syntyy. */
 export async function streamChat(question: Question, signal: AbortSignal, onUpdate: OnUpdate): Promise<StreamResult> {
+  if (IN_CLAUDE) return askClaude(question, signal, onUpdate);
   const ai = aiOf(question.model);
   if (!ai) throw new ConnectError({ code: 'bad_request' });
   const response = await post('/api/chat', question, signal);

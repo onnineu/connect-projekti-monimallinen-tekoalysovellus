@@ -47,6 +47,12 @@ npm start              # avaa http://localhost:8787
 
 Asetukset ovat valmiina tiedostossa `netlify.toml`. Lisää projektille ympäristömuuttuja `APP_SECRET` (vähintään 32 satunnaista merkkiä). Jos vaihdat sen, kaikki käyttäjät yhdistävät tekoälynsä uudelleen.
 
+### Versio Claudeen
+
+`npm run build:claude` kokoaa sovelluksen yhdeksi tiedostoksi `dist-claude/index.html`, jonka voi julkaista Claudessa artefaktina. Se kysyy Claudelta katsojan omalla Claude-tilillä, joten avainta ei tarvita ja vastaukset kuluttavat hänen Claude-käyttörajojaan. ChatGPT ja Gemini eivät toimi siinä, koska Claude estää yhteydet muihin yrityksiin. Artefaktille määritellään ominaisuudet `sample`, `dictation`, `tts` ja `ui`.
+
+Eroavat kohdat löytyvät koodista haulla `IN_CLAUDE`. Mallien nimet ovat tiedostossa `src/lib/claudeModels.ts`, ja ne päivitetään käsin.
+
 ## Miten avaimet ja keskustelut käsitellään
 
 - Jokainen avain salataan AES-256-GCM:llä omaan HttpOnly-evästeeseensä, jota sivun JavaScript ei voi lukea. Palvelimella ei ole tietokantaa eikä omia avaimia.
@@ -75,6 +81,7 @@ Asetukset ovat valmiina tiedostossa `netlify.toml`. Lisää projektille ympäris
 npm run typecheck
 npm test                          # yksikkötestit
 npm run build && npm run test:e2e # selaintestit, vaatii Playwrightin
+npm run build:claude && npm run test:claude # Claudessa julkaistavan version selaintestit
 ```
 
 Selaintesteissä Clauden, ChatGPT:n ja Geminin tilalla on testipalvelin `tests/e2e/mock-providers.mjs`.

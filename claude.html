@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en" data-look="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Connect AI</title>
+    <meta name="claude:search" content="Connect AI is an AI chat app that opens straight into a chat with Claude, using the viewer's own Claude account. Chats can be opened side by side with different Claude models, and one question can be sent to several models to compare their answers and combine them into one. It has a dark and a light look, a rail of AI logos on the left and a list of saved chats. Also called a multi-model chat, model comparison or AI chat client." />
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
+    <script>
+      try {
+        if (localStorage.getItem('connect.theme') === 'light') document.documentElement.dataset.look = 'light';
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

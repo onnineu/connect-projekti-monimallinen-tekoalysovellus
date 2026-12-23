@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseModels } from '../../server/models.ts';
 import { aiOf, nameFromId, type ModelInfo } from '../../shared/ais.ts';
-import { anyModel, defaultModel, findModel, modelName, nextAi, resolveModel, searchModels } from '../../src/lib/models.ts';
+import { anyModel, defaultModel, findModel, modelName, nextAi, nextModel, resolveModel, searchModels } from '../../src/lib/models.ts';
 
 const info = (id: string, name = id): ModelInfo => ({ id, name, contextLength: null, maxOutput: null, reasoning: false });
 
@@ -71,5 +71,13 @@ describe('mallin valinta', () => {
     expect(nextAi(['claude', 'gemini'], ['claude'])).toBe('gemini');
     expect(nextAi(['claude'], ['claude'])).toBe('gpt');
     expect(aiOf('openrouter/auto')).toBeNull();
+  });
+
+  it('tarjoaa saman tekoälyn toista mallia, kun kaikki tekoälyt ovat jo käytössä', () => {
+    const list = [info('anthropic/a'), info('anthropic/b'), info('openai/c')];
+    const all = ['anthropic/a', 'openai/c', 'google/d'];
+    expect(nextModel(list, ['claude'], ['anthropic/a'])).toBe(anyModel('gpt'));
+    expect(nextModel(list, ['claude'], all)).toBe('anthropic/b');
+    expect(nextModel(list, ['claude'], [...all, 'anthropic/b'])).toBe(anyModel('claude'));
   });
 });

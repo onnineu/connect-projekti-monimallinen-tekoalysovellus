@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useUi } from '../store/ui.ts';
+import { IN_CLAUDE } from './claude.ts';
+import { useClaudeDictation } from './useClaudeDictation.ts';
 
 /* Puheentunnistuksen tyypit puuttuvat TypeScriptin DOM-kirjastosta. */
 interface RecognitionResult {
@@ -51,7 +53,7 @@ const PROBLEMS: Record<string, { title: string; help: string }> = {
 let activeStop: (() => void) | null = null;
 
 /** Puhe tekstiksi. Tunnistettu teksti lisätään luonnoksen perään, jossa sitä voi muokata ennen lähettämistä. */
-export function useDictation(getText: () => string, setText: (text: string) => void) {
+function useBrowserDictation(getText: () => string, setText: (text: string) => void) {
   const [listening, setListening] = useState(false);
   const recognition = useRef<Recognition | null>(null);
 
@@ -108,3 +110,5 @@ export function useDictation(getText: () => string, setText: (text: string) => v
 
   return { listening, supported: Boolean(getRecognition()), toggle: () => (listening ? stop() : start()), stop };
 }
+
+export const useDictation = IN_CLAUDE ? useClaudeDictation : useBrowserDictation;
