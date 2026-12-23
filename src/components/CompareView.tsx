@@ -6,7 +6,7 @@ import { IN_CLAUDE } from '../lib/claude.ts';
 import { useReveal } from '../lib/motion.ts';
 import type { Comparison } from '../lib/types.ts';
 import { useConnection, useCurrentModel } from '../store/auth.ts';
-import { MAX_MODELS, mergeable, MIN_MODELS, useCompare } from '../store/compare.ts';
+import { MAX_MODELS, mergeable, MIN_MODELS, useChosenModels, useCompare } from '../store/compare.ts';
 import { useUi } from '../store/ui.ts';
 import { AnswerBlock, StopButton } from './AnswerBlock.tsx';
 import { Button, IconButton } from './Button.tsx';
@@ -19,7 +19,8 @@ export function CompareView() {
 }
 
 function NewComparison() {
-  const { question, models, setQuestion, setModelAt, addModel, removeModelAt, run } = useCompare();
+  const models = useChosenModels();
+  const { question, setQuestion, setModelAt, addModel, removeModelAt, run } = useCompare();
   const content = useReveal<HTMLDivElement>();
 
   return (

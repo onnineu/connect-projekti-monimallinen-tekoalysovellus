@@ -29,7 +29,7 @@ interface AuthState {
 
 export const useAuth = create<AuthState>()((set, get) => ({
   phase: 'loading',
-  keys: { claude: null, gpt: null, gemini: null },
+  keys: Object.fromEntries(AIS.map((ai) => [ai, null])) as KeyHints,
   rejected: {},
 
   refresh: async () => {

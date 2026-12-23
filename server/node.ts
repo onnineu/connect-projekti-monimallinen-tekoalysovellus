@@ -3,8 +3,10 @@ import { existsSync } from 'node:fs';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
+import { AIS } from '../shared/ais.ts';
 import { createApp } from './app.ts';
 import { randomToken } from './crypto.ts';
+import type { ProviderUrls } from './providers.ts';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
 
@@ -16,9 +18,9 @@ if (!appSecret && !production) {
 }
 
 const server = new Hono();
-// Testeissä kaikki kolme yritystä korvataan yhdellä testipalvelimella.
+// Testeissä kaikki yritykset korvataan yhdellä testipalvelimella.
 const testUrl = process.env.TEST_PROVIDER_URL;
-const providerUrls = testUrl ? { claude: `${testUrl}/claude`, gpt: `${testUrl}/gpt`, gemini: `${testUrl}/gemini` } : undefined;
+const providerUrls = testUrl ? (Object.fromEntries(AIS.map((ai) => [ai, `${testUrl}/${ai}`])) as ProviderUrls) : undefined;
 server.route('/', createApp({ appSecret, appUrl: process.env.APP_URL, providerUrls }));
 
 if (existsSync('dist')) {

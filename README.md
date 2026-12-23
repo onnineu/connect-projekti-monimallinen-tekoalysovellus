@@ -1,16 +1,16 @@
 # Connect AI
 
-Claude, ChatGPT ja Gemini samassa sovelluksessa. Keskustele niiden kanssa rinnakkain, vertaa vastauksia ja yhdistä ne yhdeksi. Käyttöliittymä on englanniksi, ja tekoälyille voi kirjoittaa millä tahansa kielellä. Jokainen käyttäjä yhdistää omat avaimensa ja maksaa vain omasta käytöstään.
+Claude, ChatGPT, Gemini, Grok, Mistral ja DeepSeek samassa sovelluksessa. Keskustele niiden kanssa rinnakkain, vertaa vastauksia ja yhdistä ne yhdeksi. Käyttöliittymä on englanniksi, ja tekoälyille voi kirjoittaa millä tahansa kielellä. Jokainen käyttäjä yhdistää omat avaimensa ja maksaa vain omasta käytöstään.
 
 ![Kolme tekoälyä rinnakkain](docs/rinnakkain-1440.png)
 
 *Kuvien vastaukset ovat testipalvelimen esimerkkejä. Lisää kuvia on kansiossa `docs`.*
 
-Julkaistu versio: <https://connect-tekoaly.netlify.app>
+Julkaistu versio: <https://connect-tekoaly.netlify.app> (siellä on vielä vanhempi versio)
 
 ## Tekoälyn yhdistäminen
 
-Sovellus aukeaa suoraan chattiin. Vasemmassa reunassa ovat Clauden, ChatGPT:n ja Geminin logot.
+Sovellus aukeaa suoraan chattiin. Vasemmassa reunassa ovat tekoälyjen logot.
 
 1. Paina logoa.
 2. Luo avain yrityksen omalla sivulla. Ikkunassa on suora linkki.
@@ -21,10 +21,13 @@ Sovellus aukeaa suoraan chattiin. Vasemmassa reunassa ovat Clauden, ChatGPT:n ja
 | Claude | [Anthropic](https://platform.claude.com/keys/api-keys) | Käytön mukaan. Claude Pro -tilaus ei kata tätä. |
 | ChatGPT | [OpenAI](https://platform.openai.com/api-keys) | Käytön mukaan. ChatGPT Plus -tilaus ei kata tätä. |
 | Gemini | [Google AI Studio](https://aistudio.google.com/app/apikey) | Käytön mukaan. Googlen ehdot vaativat 18 vuoden iän. |
+| Grok | [xAI](https://console.x.ai) | Krediitit ostetaan etukäteen. |
+| Mistral | [Mistral](https://console.mistral.ai/api-keys) | Krediitit ostetaan etukäteen, tai Pro- tai Team-tilaus. Ilmainen käyttö ei kata avaimella lähetettyjä viestejä. |
+| DeepSeek | [DeepSeek](https://platform.deepseek.com/api_keys) | Saldo ladataan etukäteen. Tiedot käsitellään Kiinassa. |
 
 Kun tekoäly on yhdistetty, logossa on vihreä piste, ja logon painaminen aloittaa chatin sen kanssa. Yhteyden voi irrottaa yläkulman painikkeesta *Connected*. Avain on silti voimassa, kunnes poistat sen yrityksen sivulla.
 
-**Miksi avain eikä kirjautuminen?** Yritykset eivät anna tällaisen verkkosivun käyttää henkilön omaa Claude-, ChatGPT- tai Gemini-tiliä. API-avain on niiden tarjoama tapa.
+**Miksi avain eikä kirjautuminen?** Clauden, ChatGPT:n ja Geminin omia tilejä ei saa käyttää tällaisen verkkosivun kautta. API-avain on yritysten tarjoama tapa, ja se toimii kaikissa kuudessa samalla tavalla.
 
 ## Käynnistys
 
@@ -49,7 +52,7 @@ Asetukset ovat valmiina tiedostossa `netlify.toml`. Lisää projektille ympäris
 
 ### Versio Claudeen
 
-`npm run build:claude` kokoaa sovelluksen yhdeksi tiedostoksi `dist-claude/index.html`, jonka voi julkaista Claudessa artefaktina. Se kysyy Claudelta katsojan omalla Claude-tilillä, joten avainta ei tarvita ja vastaukset kuluttavat hänen Claude-käyttörajojaan. ChatGPT ja Gemini eivät toimi siinä, koska Claude estää yhteydet muihin yrityksiin. Artefaktille määritellään ominaisuudet `sample`, `dictation`, `tts` ja `ui`.
+`npm run build:claude` kokoaa sovelluksen yhdeksi tiedostoksi `dist-claude/index.html`, jonka voi julkaista Claudessa artefaktina. Se kysyy Claudelta katsojan omalla Claude-tilillä, joten avainta ei tarvita ja vastaukset kuluttavat hänen Claude-käyttörajojaan. Muut tekoälyt eivät toimi siinä, koska Claude estää yhteydet muihin yrityksiin. Artefaktille määritellään ominaisuudet `sample`, `dictation`, `tts` ja `ui`.
 
 Eroavat kohdat löytyvät koodista haulla `IN_CLAUDE`. Mallien nimet ovat tiedostossa `src/lib/claudeModels.ts`, ja ne päivitetään käsin.
 
@@ -84,7 +87,7 @@ npm run build && npm run test:e2e # selaintestit, vaatii Playwrightin
 npm run build:claude && npm run test:claude # Claudessa julkaistavan version selaintestit
 ```
 
-Selaintesteissä Clauden, ChatGPT:n ja Geminin tilalla on testipalvelin `tests/e2e/mock-providers.mjs`.
+Selaintesteissä yritysten tilalla on testipalvelin `tests/e2e/mock-providers.mjs`. Grokia, Mistralia ja DeepSeekiä ei ole vielä kokeiltu oikeilla avaimilla, vaan niiden muodot on tehty yritysten ohjeiden ja kirjastojen mukaan.
 
 ## Tunnetut rajoitukset
 

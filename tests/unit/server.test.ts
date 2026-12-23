@@ -2,11 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../server/app.ts';
 import { seal, unseal } from '../../server/crypto.ts';
 import { looksLikeKey } from '../../server/providers.ts';
-import type { Ai } from '../../shared/ais.ts';
+import { AIS, type Ai } from '../../shared/ais.ts';
 
 const SECRET = 'salaisuus-joka-on-tarpeeksi-pitka-testiin';
 const ORIGIN = 'https://connect.example';
-const KEYS = { claude: 'sk-ant-api03-testiavain-1234', gpt: 'sk-proj-testiavain-0000-5678', gemini: 'AIzaTestiavain-0000-9012' };
+const KEYS = { claude: 'sk-ant-api03-testiavain-1234', gpt: 'sk-proj-testiavain-0000-5678', gemini: 'AIzaTestiavain-0000-9012', grok: 'xai-testiavain-0000-3456', mistral: 'Testiavain'.padEnd(28, '0') + '7890', deepseek: 'sk-' + '0'.repeat(28) + '2468' };
 const HEADERS = { origin: ORIGIN, 'content-type': 'application/json' };
 const app = createApp({ appSecret: SECRET });
 const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
@@ -43,7 +43,7 @@ describe('salaus', () => {
 
 describe('avaimet', () => {
   it('ei lähetä toisen yrityksen avainta tai hallinta-avainta väärään paikkaan', () => {
-    for (const ai of ['claude', 'gpt', 'gemini'] as const) {
+    for (const ai of AIS) {
       for (const [owner, key] of Object.entries(KEYS)) expect(looksLikeKey(ai, key)).toBe(owner === ai);
     }
     expect(looksLikeKey('claude', 'sk-ant-admin01-testiavain-1234')).toBe(false);
@@ -60,7 +60,7 @@ describe('avaimet', () => {
     expect(cookie).toMatch(/^__Host-connect_key_gpt=/);
     expect(cookie).not.toContain('testiavain');
     for (const flag of ['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/']) expect(cookie).toContain(flag);
-    expect(await (await get('/api/auth/status', cookie.split(';')[0])).json()).toEqual({ keys: { claude: null, gpt: '5678', gemini: null } });
+    expect(await (await get('/api/auth/status', cookie.split(';')[0])).json()).toEqual({ keys: { claude: null, gpt: '5678', gemini: null, grok: null, mistral: null, deepseek: null } });
   });
 
   it('ei tallenna avainta, jota yritys ei hyväksy', async () => {
@@ -98,12 +98,12 @@ describe('chat', () => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'sk-ant-palvelimen-oma');
     vi.stubEnv('ANTHROPIC_AUTH_TOKEN', 'palvelimen-oma');
     const calls = stubFetch(() => new Response('data: {}\n\n', { headers: { 'content-type': 'text/event-stream' } }));
-    const cookie = [await cookieFor('claude'), await cookieFor('gpt'), await cookieFor('gemini')].join('; ');
-    for (const model of ['anthropic/claude-x', 'openai/gpt-x', 'google/gemini-x']) {
+    const cookie = (await Promise.all(AIS.map(cookieFor))).join('; ');
+    for (const model of ['anthropic/claude-x', 'openai/gpt-x', 'google/gemini-x', 'x-ai/grok-x', 'mistralai/mistral-x', 'deepseek/deepseek-x']) {
       const response = await post('/api/chat', { model, messages, maxOutput: 500_000, fallback: true }, { cookie });
       expect(await response.text()).toBe('data: {}\n\n');
     }
-    const [claude, gpt, gemini] = calls;
+    const [claude, gpt, gemini, grok, mistral, deepseek] = calls;
 
     expect(new URL(claude.url).pathname).toBe('/v1/messages');
     expect(claude.headers.get('authorization') ?? claude.headers.get('x-api-key')).toContain(KEYS.claude);
@@ -118,6 +118,18 @@ describe('chat', () => {
     expect(gemini.url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-x:streamGenerateContent?alt=sse');
     expect(gemini.headers.get('x-goog-api-key')).toBe(KEYS.gemini);
     expect(gemini.body).toEqual({ contents: [{ role: 'user', parts: [{ text: 'hei' }] }], systemInstruction: { parts: [{ text: 'Ohje' }] } });
+
+    expect(grok.url).toBe('https://api.x.ai/v1/responses');
+    expect(grok.headers.get('authorization')).toBe(`Bearer ${KEYS.grok}`);
+    expect(grok.body).toEqual({ model: 'grok-x', input: messages, stream: true, store: false });
+
+    expect(mistral.url).toBe('https://api.mistral.ai/v1/chat/completions');
+    expect(mistral.headers.get('authorization')).toBe(`Bearer ${KEYS.mistral}`);
+    expect(mistral.body).toEqual({ model: 'mistral-x', messages, stream: true });
+
+    expect(deepseek.url).toBe('https://api.deepseek.com/chat/completions');
+    expect(deepseek.headers.get('authorization')).toBe(`Bearer ${KEYS.deepseek}`);
+    expect(deepseek.body).toEqual({ model: 'deepseek-x', messages, stream: true });
   });
 
   it('kertoo Clauden virheen ja odotusajan', async () => {

@@ -13,12 +13,22 @@ export function findModel(models: ModelInfo[], id: string | null | undefined): M
 /** Tekoälyt, joihin tästä versiosta saa yhteyden. */
 export const REACHABLE: readonly Ai[] = IN_CLAUDE ? ['claude'] : AIS;
 
+/** Vasemman palkin logot. Claudessa julkaistu versio esittelee vain kolme ensimmäistä. */
+export const RAIL: readonly Ai[] = IN_CLAUDE ? ['claude', 'gpt', 'gemini'] : AIS;
+
 /** Tekoäly ilman tarkkaa mallia, esim. "anthropic/". Käytössä, kunnes mallilista on saatu. */
 export const anyModel = (ai: Ai) => PREFIX[ai];
 export const isExact = (id: string) => aiOf(id) !== null && !id.endsWith('/');
 
 /** Suositaan yleiskäyttöistä mallia. Lista on järjestetty uusimmasta vanhimpaan. */
-const PREFERRED: Record<Ai, RegExp> = { claude: /sonnet/, gpt: /^openai\/gpt-[\d.]+-sol$/, gemini: /-pro(-|$)/ };
+const PREFERRED: Record<Ai, RegExp> = {
+  claude: /sonnet/,
+  gpt: /^openai\/gpt-[\d.]+-sol$/,
+  gemini: /-pro(-|$)/,
+  grok: /^x-ai\/grok-[\d.]+$/,
+  mistral: /\/mistral-large/,
+  deepseek: /-pro$/,
+};
 
 export function defaultModel(models: ModelInfo[], ai: Ai): string {
   const own = models.filter((m) => aiOf(m.id) === ai);
@@ -62,4 +72,10 @@ export function nextModel(models: ModelInfo[], connected: Ai[], used: string[]):
   const ai = nextAi(connected, used.map(aiOf));
   if (!used.some((id) => aiOf(id) === ai)) return anyModel(ai);
   return models.find((m) => aiOf(m.id) === ai && !used.includes(m.id))?.id ?? anyModel(ai);
+}
+
+/** Vertailuun valmiiksi tarjottavat tekoälyt: ensin yhdistetyt, aina palkin järjestyksessä. */
+export function suggestAis(connected: Ai[], count: number): Ai[] {
+  const chosen = [...new Set([...connected, ...REACHABLE])].slice(0, count);
+  return REACHABLE.filter((ai) => chosen.includes(ai));
 }

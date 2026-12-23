@@ -2,7 +2,7 @@
 import type { BetaRawMessageStreamEvent } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import type OpenAI from 'openai';
 import { PREFIX, type Ai } from '../../shared/ais.ts';
-import { readUpstreamError, type ApiError } from '../../shared/errors.ts';
+import { readUpstreamError, type ApiError, type ErrorCode } from '../../shared/errors.ts';
 
 export interface StreamState {
   content: string;
@@ -46,15 +46,19 @@ function claude(event: BetaRawMessageStreamEvent | ErrorEvent, state: StreamStat
   }
 }
 
-function gpt(event: OpenAI.Responses.ResponseStreamEvent, state: StreamState): void {
+/** ChatGPT ja Grok käyttävät samaa muotoa. Grok voi päättää vastauksen myös tapahtumaan response.done. */
+type ResponseEvent = OpenAI.Responses.ResponseStreamEvent | { type: 'response.done'; response: OpenAI.Responses.Response };
+
+const responses = (prefix: string) => (event: ResponseEvent, state: StreamState): void => {
   switch (event.type) {
     case 'response.created':
-      state.actualModel = PREFIX.gpt + event.response.model;
+      state.actualModel = prefix + event.response.model;
       return;
     case 'response.output_text.delta':
     case 'response.refusal.delta':
       state.content += event.delta;
       return;
+    case 'response.done':
     case 'response.completed':
     case 'response.incomplete': {
       const reason = event.response.incomplete_details?.reason;
@@ -70,7 +74,7 @@ function gpt(event: OpenAI.Responses.ResponseStreamEvent, state: StreamState): v
     case 'error':
       state.failure = readUpstreamError(500, event);
   }
-}
+};
 
 interface GeminiEvent {
   candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
@@ -97,4 +101,42 @@ function gemini(event: GeminiEvent, state: StreamState): void {
   if (event.promptFeedback?.blockReason) state.finished = state.blocked = true;
 }
 
-export const READERS = { claude, gpt, gemini } as Record<Ai, (event: unknown, state: StreamState) => void>;
+interface CompletionEvent {
+  model?: string;
+  /** Mistralin päättelevät mallit lähettävät sisällön osina, joista vain text on vastausta. */
+  choices?: { delta?: { content?: string | { type: string; text?: string }[] | null }; finish_reason?: string | null }[];
+  usage?: { total_tokens?: number } | null;
+  error?: object;
+  object?: string;
+}
+
+/** Syyt, joiden takia vastaus jäi kesken yrityksen päässä. */
+const FAILED: Record<string, ErrorCode> = { error: 'server', insufficient_system_resource: 'model_unavailable', aborted: 'interrupted' };
+
+/** Mistral ja DeepSeek käyttävät samaa muotoa. */
+const completions = (prefix: string) => (event: CompletionEvent, state: StreamState): void => {
+  if (event.error || event.object === 'error') {
+    state.failure = readUpstreamError(500, event);
+    return;
+  }
+  if (event.model) state.actualModel = prefix + event.model;
+  if (event.usage?.total_tokens) state.tokens = event.usage.total_tokens;
+  const choice = event.choices?.[0];
+  const content = choice?.delta?.content ?? '';
+  state.content += typeof content === 'string' ? content : content.map((part) => (part.type === 'text' ? (part.text ?? '') : '')).join('');
+  const reason = choice?.finish_reason;
+  if (!reason) return;
+  if (FAILED[reason]) state.failure = { code: FAILED[reason] };
+  state.finished = true;
+  state.truncated = reason === 'length' || reason === 'model_length';
+  state.blocked = reason === 'content_filter';
+};
+
+export const READERS = {
+  claude,
+  gpt: responses(PREFIX.gpt),
+  gemini,
+  grok: responses(PREFIX.grok),
+  mistral: completions(PREFIX.mistral),
+  deepseek: completions(PREFIX.deepseek),
+} as Record<Ai, (event: unknown, state: StreamState) => void>;

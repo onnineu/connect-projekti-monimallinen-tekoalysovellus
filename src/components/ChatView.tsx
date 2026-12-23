@@ -186,11 +186,11 @@ function EmptyChat({ model, compact }: { model: string; compact: boolean }) {
       ) : (
         <h1 className="mt-5 text-[26px] leading-tight font-bold tracking-tight text-balance sm:text-4xl">What do you want to ask?</h1>
       )}
-      <p className="mt-2.5 text-soft sm:text-base">
+      <p className="mt-2.5 text-balance text-soft sm:text-base">
         {missing
           ? IN_CLAUDE
             ? 'Open this page in Claude to get answers.'
-            : 'Press a logo on the left to connect Claude, ChatGPT or Gemini.'
+            : 'Press a logo on the left to connect an AI.'
           : compact
             ? 'This chat has its own model and its own history.'
             : IN_CLAUDE

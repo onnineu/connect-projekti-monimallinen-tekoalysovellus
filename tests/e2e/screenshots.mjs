@@ -39,7 +39,7 @@ try {
       await page.goto(BASE);
       await page.getByText('What do you want to ask?').waitFor();
       await shot('aloitus');
-      const names = { claude: 'Claude', gpt: 'ChatGPT', gemini: 'Gemini' };
+      const names = { claude: 'Claude', gpt: 'ChatGPT', gemini: 'Gemini', grok: 'Grok', mistral: 'Mistral', deepseek: 'DeepSeek' };
       for (const [ai, name] of Object.entries(names)) {
         await click(`Connect ${name}`, page.getByRole('navigation', { name: 'AIs' }));
         if (ai === 'claude') await shot('yhdistaminen');

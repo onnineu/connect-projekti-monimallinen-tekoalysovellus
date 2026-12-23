@@ -40,7 +40,7 @@ function PickerDialog({ current, onPick }: { current: string; onPick: (id: strin
             className="h-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-soft max-sm:text-base"
           />
         </label>
-        <div role="group" aria-label="AI" className="mt-3 flex gap-1 overflow-x-auto border-b border-line">
+        <div role="group" aria-label="AI" className="mt-3 flex border-b border-line">
           {AIS.map((id) => {
             const selected = !searching && ai === id;
             return (
@@ -52,10 +52,11 @@ function PickerDialog({ current, onPick }: { current: string; onPick: (id: strin
                   setAi(id);
                   setQuery('');
                 }}
-                className={`-mb-px flex h-10 shrink-0 items-center gap-2 border-b-2 px-3 text-sm font-medium transition-colors ${selected ? 'border-accent text-ink' : 'border-transparent text-soft hover:text-ink'}`}
+                className={`-mb-px flex h-10 flex-auto items-center justify-center gap-1.5 border-b-2 px-1 text-sm font-medium transition-colors ${selected ? 'border-accent text-ink' : 'border-transparent text-soft hover:text-ink'}`}
               >
                 <AiLogo ai={id} size={16} />
-                {AI_INFO[id].name}
+                {/* Puhelimella kaikki kuusi mahtuvat, kun vain valitun nimi näkyy. */}
+                <span className={selected ? '' : 'max-sm:sr-only'}>{AI_INFO[id].name}</span>
               </button>
             );
           })}

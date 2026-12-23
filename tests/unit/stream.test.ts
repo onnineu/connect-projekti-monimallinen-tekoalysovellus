@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Ai } from '../../shared/ais.ts';
+import { AIS, type Ai } from '../../shared/ais.ts';
 import { readUpstreamError } from '../../shared/errors.ts';
 import { ConnectError } from '../../src/lib/api.ts';
 import { describeError } from '../../src/lib/errorTexts.ts';
@@ -22,6 +22,8 @@ const codeOf = (promise: Promise<unknown>) =>
     () => 'ok',
     (error) => (error instanceof ConnectError ? error.detail.code : 'muu'),
   );
+
+const choice = (delta: object, finish_reason: string | null = null) => ({ choices: [{ index: 0, delta, finish_reason }] });
 
 const STREAMS = {
   claude: {
@@ -48,10 +50,35 @@ const STREAMS = {
     blocked: 'SAFETY',
     error: { error: { code: 503, status: 'UNAVAILABLE', message: 'x' } },
   },
+  grok: {
+    start: [{ type: 'response.created', response: { model: 'grok-x' } }, { type: 'response.reasoning_summary_text.delta', delta: 'mietin' }],
+    text: (delta: string) => ({ type: 'response.output_text.delta', delta }),
+    end: (reason?: string) => [{ type: reason ? 'response.incomplete' : 'response.done', response: { incomplete_details: reason ? { reason } : null, usage: { total_tokens: 42 } } }],
+    cut: 'max_output_tokens',
+    blocked: 'content_filter',
+    error: { type: 'error', code: 'jokin', message: 'x' },
+  },
+  mistral: {
+    start: [{ model: 'mistral-x', ...choice({ role: 'assistant', content: [{ type: 'thinking', thinking: [{ type: 'text', text: 'mietin' }] }] }) }],
+    text: (text: string) => choice({ content: [{ type: 'text', text }] }),
+    end: (reason = 'stop') => [{ ...choice({ content: '' }, reason), usage: { total_tokens: 42 } }],
+    cut: 'model_length',
+    blocked: 'content_filter',
+    error: choice({ content: '' }, 'error'),
+  },
+  deepseek: {
+    start: [{ model: 'deepseek-x', ...choice({ role: 'assistant', content: null, reasoning_content: 'mietin' }) }],
+    text: (content: string) => choice({ content }),
+    // Tokenit tulevat vasta vastauksen päättymisen jälkeen.
+    end: (reason = 'stop') => [choice({ content: '' }, reason), { choices: [], usage: { total_tokens: 42 } }],
+    cut: 'length',
+    blocked: 'content_filter',
+    error: choice({ content: '' }, 'insufficient_system_resource'),
+  },
 };
-const PREFIXES = { claude: 'anthropic/claude-x', gpt: 'openai/gpt-x', gemini: 'google/gemini-x' };
+const PREFIXES = { claude: 'anthropic/claude-x', gpt: 'openai/gpt-x', gemini: 'google/gemini-x', grok: 'x-ai/grok-x', mistral: 'mistralai/mistral-x', deepseek: 'deepseek/deepseek-x' };
 
-describe.each(['claude', 'gpt', 'gemini'] as const)('striimin luku: %s', (ai) => {
+describe.each(AIS)('striimin luku: %s', (ai) => {
   const s = STREAMS[ai];
 
   it('kokoaa vastauksen ja lukee mallin ja tokenit, mutta ei näytä mallin mietintää', async () => {
@@ -67,7 +94,7 @@ describe.each(['claude', 'gpt', 'gemini'] as const)('striimin luku: %s', (ai) =>
   });
 
   it('kertoo kesken tulleesta virheestä', async () => {
-    expect(await codeOf(read(ai, [...s.start, s.text('Alku'), s.error]))).toBe(ai === 'gpt' ? 'server' : 'model_unavailable');
+    expect(await codeOf(read(ai, [...s.start, s.text('Alku'), s.error]))).toBe(ai === 'gpt' || ai === 'grok' || ai === 'mistral' ? 'server' : 'model_unavailable');
     expect(await codeOf(read(ai, [{ connect_error: { code: 'rate_limited' } }]))).toBe('rate_limited');
   });
 });
@@ -84,6 +111,7 @@ describe('yritysten virheiden tulkinta', () => {
   const claude = (type: string, message = '', details?: object) => ({ type: 'error', error: { type, message, details } });
   const gpt = (code: string | null, type = 'invalid_request_error', message = '') => ({ error: { code, type, message } });
   const gemini = (status: string, details: object[] = []) => ({ error: { status, message: '', details } });
+  const mistral = (type: string, code: string) => ({ object: 'error', message: '', type, param: null, code });
   it.each([
     [401, claude('authentication_error'), 'invalid_key'],
     [402, claude('billing_error'), 'no_credits'],
@@ -103,6 +131,18 @@ describe('yritysten virheiden tulkinta', () => {
     [400, gemini('FAILED_PRECONDITION'), 'no_credits'],
     [403, gemini('PERMISSION_DENIED'), 'forbidden'],
     [503, gemini('UNAVAILABLE'), 'model_unavailable'],
+    [400, { code: 'invalid-argument', error: 'Incorrect API key provided: xa***56.' }, 'invalid_key'],
+    [400, { code: 'invalid-argument', error: 'Invalid request' }, 'bad_request'],
+    [403, { code: 'permission-denied', error: 'Your team has either used all available credits or reached its monthly spending limit.' }, 'no_credits'],
+    [403, { code: 'permission-denied', error: 'You cannot use this model' }, 'forbidden'],
+    [401, { detail: 'Invalid API Key' }, 'invalid_key'],
+    [402, mistral('billing_wallet_depleted', '2308'), 'no_credits'],
+    [402, mistral('jokin', '2310'), 'spend_limit'],
+    [400, mistral('invalid_model', '1500'), 'model_unavailable'],
+    [400, mistral('invalid_request_prompt_too_long', '3059'), 'too_long'],
+    [402, gpt('invalid_request_error', 'unknown_error', 'Insufficient Balance'), 'no_credits'],
+    [400, gpt('invalid_request_error', 'invalid_request_error', 'Content Exists Risk'), 'blocked'],
+    [422, gpt('invalid_request_error', 'invalid_request_error', 'x'), 'bad_request'],
     [502, null, 'model_unavailable'],
     [504, '<html>', 'timeout'],
     [500, null, 'server'],

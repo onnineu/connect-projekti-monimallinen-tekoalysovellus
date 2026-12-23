@@ -35,4 +35,28 @@ export const AI_INFO: Record<Ai, AiInfo> = {
     keyPlaceholder: 'AIza…',
     note: 'Google allows Gemini keys only for people aged 18 or over. In Europe you also need to turn on billing.',
   },
+  grok: {
+    name: 'Grok',
+    company: 'xAI',
+    keysUrl: 'https://console.x.ai',
+    billingUrl: 'https://console.x.ai',
+    keyPlaceholder: 'xai-…',
+    note: 'xAI charges you for what you use. Buy credits there before you send your first message.',
+  },
+  mistral: {
+    name: 'Mistral',
+    company: 'Mistral',
+    keysUrl: 'https://console.mistral.ai/api-keys',
+    billingUrl: 'https://admin.mistral.ai/organization/billing',
+    keyPlaceholder: '32 letters and numbers',
+    note: 'Mistral’s free mode doesn’t cover messages sent with a key. Turn on pay-as-you-go and buy credits, or use a Pro or Team plan.',
+  },
+  deepseek: {
+    name: 'DeepSeek',
+    company: 'DeepSeek',
+    keysUrl: 'https://platform.deepseek.com/api_keys',
+    billingUrl: 'https://platform.deepseek.com/top_up',
+    keyPlaceholder: 'sk-…',
+    note: 'DeepSeek charges you for what you use. Top up your balance before you send your first message. DeepSeek processes and stores data in China.',
+  },
 };

@@ -1,5 +1,5 @@
 /**
- * Selaintestit. Sovellus on oikea, mutta Clauden, ChatGPT:n ja Geminin tilalla on
+ * Selaintestit. Sovellus on oikea, mutta tekoäly-yritysten tilalla on
  * testipalvelin (mock-providers.mjs). Aja ensin: npm run build
  * Vaatii Playwrightin: npm i -D playwright && npx playwright install chromium
  */

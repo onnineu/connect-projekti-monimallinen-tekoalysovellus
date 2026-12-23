@@ -6,9 +6,9 @@ import { titleFrom } from '../lib/format.ts';
 import { mergeMessages } from '../lib/mergePrompt.ts';
 import { IN_CLAUDE } from '../lib/claude.ts';
 import { CLAUDE_MODELS } from '../lib/claudeModels.ts';
-import { anyModel, modelName, nextModel, REACHABLE } from '../lib/models.ts';
+import { anyModel, modelName, nextModel, suggestAis } from '../lib/models.ts';
 import type { Answer, CompareAnswer, Comparison } from '../lib/types.ts';
-import { connectedAis, currentModel, ensureReady, noteError, questionFor } from './auth.ts';
+import { connectedAis, currentModel, ensureReady, noteError, questionFor, useAuth } from './auth.ts';
 import { useModels } from './models.ts';
 import { readSetting, writeSetting } from './ui.ts';
 
@@ -20,7 +20,8 @@ interface CompareState {
   /** Näytettävä vertailu. null = uuden vertailun lomake. */
   current: string | null;
   question: string;
-  models: string[];
+  /** null = käyttäjä ei ole vielä muuttanut ehdotettuja malleja. */
+  models: string[] | null;
   /** null = käytetään ensimmäistä yhdistettyä tekoälyä. */
   mergeModel: string | null;
   init: () => Promise<void>;
@@ -49,7 +50,17 @@ const mergeKey = (id: string) => `${id}:merge`;
 export const mergeable = (answer: CompareAnswer) =>
   answer.included && answer.content.trim().length > 0 && answer.status !== 'streaming';
 
+const suggestedModels = () => (IN_CLAUDE ? CLAUDE_MODELS.slice(0, MAX_MODELS).map((m) => m.id) : suggestAis(connectedAis(), MAX_MODELS).map(anyModel));
+
+/** Lomakkeen mallit: käyttäjän valitsemat tai yhteyksien mukaan ehdotetut. */
+export function useChosenModels(): string[] {
+  useAuth(); // Ehdotus muuttuu, kun tekoälyjä yhdistetään.
+  return useCompare((s) => s.models) ?? suggestedModels();
+}
+
 export const useCompare = create<CompareState>()((set, get) => {
+  const chosenModels = () => get().models ?? suggestedModels();
+
   const update = (id: string, change: (comparison: Comparison) => Comparison) => {
     const comparison = get().comparisons[id];
     if (!comparison) return;
@@ -80,7 +91,7 @@ export const useCompare = create<CompareState>()((set, get) => {
     comparisons: {},
     current: readSetting('comparison'),
     question: '',
-    models: IN_CLAUDE ? CLAUDE_MODELS.slice(0, MAX_MODELS).map((m) => m.id) : REACHABLE.map(anyModel),
+    models: null,
     mergeModel: readSetting('mergeModel'),
 
     init: async () => {
@@ -95,13 +106,14 @@ export const useCompare = create<CompareState>()((set, get) => {
     },
 
     setQuestion: (question) => set({ question }),
-    setModelAt: (index, model) => set({ models: get().models.map((m, i) => (i === index ? model : m)) }),
+    setModelAt: (index, model) => set({ models: chosenModels().map((m, i) => (i === index ? model : m)) }),
     addModel: () => {
-      const { models } = get();
+      const models = chosenModels();
       if (models.length < MAX_MODELS) set({ models: [...models, nextModel(useModels.getState().models, connectedAis(), models.map(currentModel))] });
     },
     removeModelAt: (index) => {
-      if (get().models.length > MIN_MODELS) set({ models: get().models.filter((_, i) => i !== index) });
+      const models = chosenModels();
+      if (models.length > MIN_MODELS) set({ models: models.filter((_, i) => i !== index) });
     },
     setMergeModel: (mergeModel) => {
       writeSetting('mergeModel', mergeModel);
@@ -119,7 +131,7 @@ export const useCompare = create<CompareState>()((set, get) => {
 
     run: () => {
       const question = get().question.trim();
-      const models = get().models.map(currentModel);
+      const models = chosenModels().map(currentModel);
       if (!question || !ensureReady(models)) return;
       const now = Date.now();
       const comparison: Comparison = {

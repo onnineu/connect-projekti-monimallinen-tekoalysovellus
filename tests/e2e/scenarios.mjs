@@ -9,7 +9,15 @@ const gone = (locator, timeout = 5000) => locator.first().waitFor({ state: 'hidd
 
 const rail = (page) => page.getByRole('navigation', { name: 'AIs' });
 const railButton = (page, name) => rail(page).getByRole('button', { name, exact: true });
-const NAMES = { claude: 'Claude', gpt: 'ChatGPT', gemini: 'Gemini' };
+/** Mallivalikon kuusi välilehteä mahtuvat vierekkäin leikkautumatta. */
+const tabsFit = (dialog) =>
+  dialog.getByRole('group', { name: 'AI', exact: true }).evaluate((group) => {
+    const { left, right } = group.getBoundingClientRect();
+    const tabs = [...group.children].map((tab) => tab.getBoundingClientRect());
+    return tabs.length === 6 && group.scrollWidth <= group.clientWidth && tabs.every((t) => t.left >= left - 1 && t.right <= right + 1 && t.width >= 36);
+  });
+
+const NAMES = { claude: 'Claude', gpt: 'ChatGPT', gemini: 'Gemini', grok: 'Grok', mistral: 'Mistral', deepseek: 'DeepSeek' };
 
 /** Liittää avaimen avoinna olevaan yhdistämisikkunaan kuten käyttäjä. */
 async function pasteKey(page, ai, key = KEYS[ai]) {
@@ -46,8 +54,8 @@ export const scenarios = {
       await page.goto(base);
       check('Sovellus aukeaa suoraan chattiin', (await sees(composer(page))) && (await page.evaluate(() => document.activeElement?.tagName)) === 'TEXTAREA');
       const logos = rail(page).getByRole('listitem');
-      check('Vasemmassa reunassa ovat Claude, ChatGPT ja Gemini', (await logos.allInnerTexts()).join() === 'Claude,ChatGPT,Gemini' && (await rail(page).boundingBox()).x === 0);
-      check('Yhdistämättömät kertovat sen', (await sees(railButton(page, 'Connect Claude'))) && (await sees(railButton(page, 'Connect ChatGPT'))) && (await sees(railButton(page, 'Connect Gemini'))));
+      check('Vasemmassa reunassa ovat kaikki kuusi tekoälyä', (await logos.allInnerTexts()).join() === Object.values(NAMES).join() && (await rail(page).boundingBox()).x === 0);
+      check('Yhdistämättömät kertovat sen', (await rail(page).getByRole('button', { name: /^Connect / }).count()) === 6);
       await shot('aloitus-1440');
 
       await railButton(page, 'Connect ChatGPT').click();
@@ -190,6 +198,79 @@ export const scenarios = {
     },
   },
 
+  'Grok, Mistral ja DeepSeek': {
+    async run({ page, context, mock, check, base, shot }) {
+      await page.goto(base);
+      const cases = [
+        { ai: 'grok', wrong: 'xai-vaara-avain-0000000000', model: 'Grok 4.7', company: 'xAI', path: '/v1/responses', keys: 'https://console.x.ai', billing: 'https://console.x.ai' },
+        { ai: 'mistral', wrong: 'VaaraAvainVaaraAvainVaaraAvain00', model: 'Mistral Large', company: 'Mistral', keys: 'https://console.mistral.ai/api-keys', billing: 'https://admin.mistral.ai/organization/billing' },
+        { ai: 'deepseek', wrong: 'sk-ffffffffffffffffffffffffffffffff', model: 'DeepSeek V4 Pro', company: 'DeepSeek', keys: 'https://platform.deepseek.com/api_keys', billing: 'https://platform.deepseek.com/top_up' },
+      ];
+      for (const { ai, wrong, model, company, keys, billing } of cases) {
+        const name = NAMES[ai];
+        await railButton(page, `Connect ${name}`).click();
+        const dialog = page.getByRole('dialog', { name: `Connect ${name}` });
+        check(`${name}: ohje vie oikealle avainsivulle`, (await dialog.getByRole('link', { name: `Open ${company}` }).getAttribute('href')) === keys);
+        if (ai === 'mistral') {
+          await page.waitForTimeout(300);
+          await shot('yhdistaminen-mistral-1440');
+        }
+        await pasteKey(page, ai, KEYS.claude);
+        check(`${name}: toisen yrityksen avainta ei lähetetä`, await sees(dialog.getByText(`${company} doesn’t accept your key`)));
+        await pasteKey(page, ai, wrong);
+        await page.waitForTimeout(300);
+        check(`${name}: väärä avain hylätään`, await sees(dialog.getByText(`${company} doesn’t accept your key`)));
+        await pasteKey(page, ai);
+        check(`${name}: yhdistyy ja valitsee mallin ${model}`, (await sees(railButton(page, `Chat with ${name}`))) && (await sees(page.getByRole('button', { name: new RegExp(`Selected: ${model}$`) }))));
+
+        await ask(page, `UUSI-${ai} hei`);
+        await settled(page);
+        const answer = page.getByRole('article').last();
+        check(`${name}: vastaus, malli ja tokenit näkyvät`, (await answer.innerText()).includes('Helsinki is the capital') && (await sees(answer.getByText(model, { exact: true }))) && /42 tokens/.test(await answer.innerText()));
+        check(`${name}: mietintää ei näytetä vastauksena`, !(await answer.innerText()).includes('MIETINTÄ'));
+        await ask(page, `UUSI-${ai} jatko`);
+        await page.getByRole('article').nth(1).waitFor();
+        await settled(page.getByRole('article').nth(1));
+        check(`${name}: historia lähtee mukana oikealle yritykselle`, findRequest(mock, `UUSI-${ai} jatko`).ai === ai && findRequest(mock, `UUSI-${ai} jatko`).messages.length === 3);
+
+        await button(page, 'New chat').first().click();
+        await ask(page, 'Kokeilu [saldo]');
+        check(`${name}: puuttuva saldo kerrotaan ja linkki vie maksusivulle`, (await sees(page.getByRole('alert').getByText(`Your ${company} account has no credits`))) && (await page.getByRole('link', { name: `Open ${company} billing` }).getAttribute('href')) === billing);
+        await button(page, 'New chat').first().click();
+        await ask(page, 'Kokeilu [kesken]');
+        const text = ai === 'deepseek' ? 'This model isn’t available right now' : 'There’s a temporary problem with the service';
+        check(`${name}: kesken jäänyt vastaus säilyy ja syy kerrotaan`, (await sees(page.getByRole('alert').getByText(text))) && (await page.locator('.answer').innerText()).startsWith('Answer from'));
+        await button(page, 'New chat').first().click();
+      }
+      check('Avaimet ovat HttpOnly-evästeissä', (await context.cookies()).filter((c) => c.httpOnly).map((c) => c.name).sort().join() === 'connect_key_deepseek,connect_key_grok,connect_key_mistral');
+
+      await railButton(page, 'Chat with Mistral').click();
+      await page.locator('header').getByRole('button', { name: /Change the active chat’s model/ }).click();
+      const picker = page.getByRole('dialog', { name: 'Choose a model' });
+      const rows = picker.locator('.overflow-y-auto button[aria-pressed]');
+      const names = async () => (await rows.allInnerTexts()).map((t) => t.split('\n')[0]).join();
+      check('Mistralin rinnakkaisnimet, poistuneet ja muut kuin keskustelumallit jäävät pois', (await names()) === 'Mistral Large,Mistral Small');
+      await page.waitForTimeout(300);
+      await shot('mallivalikko-mistral-1440');
+      await button(picker, 'Grok').click();
+      check('Grokin kuvamallit jäävät pois, uusin ensin', (await names()) === 'Grok 4.7,Grok 4.5,Grok 4.20 Non Reasoning');
+      await page.keyboard.press('Escape');
+
+      await button(page, 'Compare').click();
+      const slots = page.getByRole('list', { name: 'Models to compare' });
+      check('Vertailu ehdottaa yhdistettyjä tekoälyjä', (await slots.getByRole('button', { name: /^Change model/ }).allInnerTexts()).join() === 'Grok 4.7,Mistral Large,DeepSeek V4 Pro');
+      await page.getByRole('textbox', { name: 'Type a question for all models' }).fill('UUSI-vertailu');
+      await button(page, 'Ask all').click();
+      const columns = page.locator('section[aria-label^="Answer "]');
+      for (const i of [0, 1, 2]) await settled(columns.nth(i));
+      await button(page, 'Combine the best answers').click();
+      await button(page, 'Copy combined answer').waitFor();
+      const merge = mock.requests.at(-1);
+      check('Yhdistäminen toimii uusilla tekoälyillä', merge.ai === 'grok' && /careful editor/.test(merge.system) && (merge.messages[0].content.match(/<answer /g) ?? []).length === 3);
+      await shot('vertailu-uudet-1440');
+    },
+  },
+
   'Mallivalikko': {
     async run({ page, check, base, shot }) {
       await openConnected(page, base, ['claude', 'gemini']);
@@ -201,6 +282,7 @@ export const scenarios = {
       check('Muisti näkyy', (await rows.first().innerText()).includes('Reads up to 1M tokens'));
       await page.waitForTimeout(300);
       await shot('mallivalikko-1440');
+      check('Kaikki kuusi välilehteä näkyvät', await tabsFit(dialog));
       await button(dialog, 'Gemini').click();
       check('Vain keskustelumallit näytetään', (await rows.count()) === 3);
       await dialog.getByLabel('Search models').fill('flash');
@@ -458,6 +540,12 @@ export const scenarios = {
       await page.getByText('What do you want to ask?').waitFor();
       check('Aloitus ja logopalkki mahtuvat ruudulle', (await overflow(page)) <= 0 && (await sees(railButton(page, 'Connect Gemini'))));
       await shot('aloitus-375');
+      const size = page.viewportSize();
+      await page.setViewportSize({ width: size.width, height: 420 });
+      await railButton(page, 'Connect DeepSeek').click();
+      check('Matalalla ruudulla logopalkkia voi vierittää', await sees(page.getByRole('dialog', { name: 'Connect DeepSeek' })));
+      await button(page, 'Close').click();
+      await page.setViewportSize(size);
       await railButton(page, 'Connect Claude').click();
       await page.waitForTimeout(350);
       check('Yhdistämisikkuna mahtuu', (await overflow(page)) <= 0);
@@ -492,6 +580,7 @@ export const scenarios = {
       await page.waitForTimeout(350);
       check('Mallivalikko mahtuu', (await overflow(page)) <= 0);
       await shot('mallivalikko-375');
+      check('Kaikki kuusi välilehteä näkyvät', await tabsFit(page.getByRole('dialog', { name: 'Choose a model' })));
       await button(page, 'Close').click();
       await button(page, 'Open menu').click();
       await button(page, 'Compare').click();

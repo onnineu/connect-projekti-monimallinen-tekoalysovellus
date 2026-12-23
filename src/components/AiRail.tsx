@@ -1,7 +1,8 @@
 import { Lock, Menu as MenuIcon, Plus, Share, TriangleAlert } from 'lucide-react';
-import { AIS, aiOf, type Ai } from '../../shared/ais.ts';
+import { aiOf, type Ai } from '../../shared/ais.ts';
 import { AI_INFO } from '../lib/ais.ts';
 import { IN_CLAUDE } from '../lib/claude.ts';
+import { RAIL } from '../lib/models.ts';
 import { useConnection, useCurrentModel, type Connection } from '../store/auth.ts';
 import { useChats } from '../store/chats.ts';
 import { useUi } from '../store/ui.ts';
@@ -15,14 +16,14 @@ export function AiRail() {
   const model = useCurrentModel(useChats((s) => (s.active ? s.chats[s.active]?.model : '') ?? ''));
   const active = view === 'chat' ? aiOf(model) : null;
   return (
-    <nav aria-label="AIs" className="flex w-14 shrink-0 flex-col items-center border-r border-line bg-surface sm:w-19">
-      <div className="flex h-14 items-center lg:hidden">
+    <nav aria-label="AIs" className="flex w-14 shrink-0 flex-col items-center overflow-y-auto border-r border-line bg-surface [scrollbar-width:none] sm:w-19">
+      <div className="flex h-14 shrink-0 items-center lg:hidden">
         <IconButton label="Open menu" onClick={() => useUi.getState().setSidebar(true)}>
           <MenuIcon size={20} />
         </IconButton>
       </div>
       <ul className="flex w-full flex-col gap-1 py-1.5 lg:py-3">
-        {AIS.map((ai) => (
+        {RAIL.map((ai) => (
           <RailItem key={ai} ai={ai} active={ai === active} />
         ))}
       </ul>

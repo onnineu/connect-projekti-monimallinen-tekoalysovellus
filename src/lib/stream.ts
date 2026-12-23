@@ -63,7 +63,8 @@ export async function readStream(ai: Ai, body: ReadableStream<Uint8Array>, signa
   const reader = body.getReader();
   const decoder = new TextDecoder();
   try {
-    while (!state.finished && !state.failure) {
+    // Tokenit voivat tulla vasta vastauksen päättymisen jälkeen, joten niitä odotetaan striimin loppuun.
+    while (!state.failure && !(state.finished && state.tokens !== null)) {
       const { done, value } = await reader.read();
       if (done) break;
       parser.feed(decoder.decode(value, { stream: true }));
@@ -72,7 +73,7 @@ export async function readStream(ai: Ai, body: ReadableStream<Uint8Array>, signa
   } catch (error) {
     publish(true);
     if (signal.aborted) throw error;
-    throw new ConnectError({ code: state.content ? 'interrupted' : 'network' });
+    if (!state.finished) throw new ConnectError({ code: state.content ? 'interrupted' : 'network' });
   } finally {
     void reader.cancel().catch(() => {});
   }

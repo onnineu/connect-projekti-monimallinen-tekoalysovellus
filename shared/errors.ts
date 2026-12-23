@@ -22,7 +22,7 @@ export interface ApiError {
   retryAfter?: number;
 }
 
-/** Yritysten omat virhetunnisteet. Ne eivät mene päällekkäin, joten sama taulukko riittää kaikille kolmelle. */
+/** Yritysten omat virhetunnisteet. Ne eivät mene päällekkäin, joten sama taulukko riittää kaikille. */
 const BY_ID: Record<string, ErrorCode> = {
   // Claude: https://platform.claude.com/docs/en/api/errors
   authentication_error: 'invalid_key',
@@ -58,7 +58,25 @@ const BY_ID: Record<string, ErrorCode> = {
   DEADLINE_EXCEEDED: 'timeout',
   UNAVAILABLE: 'model_unavailable',
   INTERNAL: 'server',
+  // Mistral: https://docs.mistral.ai/resources/error-glossary
+  invalid_model: 'model_unavailable',
+  invalid_request_prompt_too_long: 'too_long',
+  billing_wallet_depleted: 'no_credits',
+  billing_no_api_budget_configured: 'no_credits',
+  '2309': 'spend_limit',
+  '2310': 'spend_limit',
+  '2311': 'spend_limit',
+  '2312': 'spend_limit',
+  '2313': 'spend_limit',
 };
+
+/** xAI ja DeepSeek kertovat osan syistä vain viestissä, ja tila voi silloin olla 400, 403 tai 429. */
+const BY_MESSAGE: [RegExp, ErrorCode][] = [
+  [/incorrect api key/i, 'invalid_key'],
+  [/credit balance|all available credits|run out of credits/i, 'no_credits'],
+  [/violates usage guidelines|content exists risk/i, 'blocked'],
+  [/model not exist/i, 'model_unavailable'],
+];
 
 interface UpstreamError {
   type?: string;
@@ -69,10 +87,11 @@ interface UpstreamError {
   details?: { error_code?: string } | { reason?: string; retryDelay?: string }[] | null;
 }
 
-/** Virhe on Claudella ja Geminillä error-kentässä, ChatGPT:n striimissä suoraan tapahtumassa. */
+/** Virhe on useimmilla error-kentässä, ChatGPT:n striimissä ja Mistralilla suoraan rungossa. Grokilla error on pelkkä viesti. */
 function unwrap(body: unknown): UpstreamError {
-  const outer = (Array.isArray(body) ? body[0] : body) as { error?: UpstreamError } | null | undefined;
-  return outer?.error ?? (outer as UpstreamError) ?? {};
+  const outer = (Array.isArray(body) ? body[0] : body) as (UpstreamError & { error?: UpstreamError | string }) | null | undefined;
+  if (typeof outer?.error === 'string') return { code: outer.code, message: outer.error };
+  return outer?.error ?? outer ?? {};
 }
 
 /** Tulkitsee yrityksen virheen. Kelpaa sekä ennen vastausta tulevaan HTTP-virheeseen että kesken striimin tulevaan. */
@@ -91,12 +110,12 @@ function classify(status: number, ids: unknown[], message: string): ErrorCode {
   for (const id of ids) {
     if (typeof id === 'string' && Object.hasOwn(BY_ID, id)) return BY_ID[id];
   }
+  const known = BY_MESSAGE.find(([pattern]) => pattern.test(message));
+  if (known) return known[1];
   switch (status) {
     case 400:
-      // Näille yritykset eivät aina anna omaa tunnistetta.
-      if (/credit balance/i.test(message)) return 'no_credits';
       if (/usage limits/i.test(message)) return 'spend_limit';
-      return /too long|context (length|window)|maximum.*tokens|token count/i.test(message) ? 'too_long' : 'bad_request';
+      return /too long|(context|prompt) length|context window|maximum.*tokens|token count/i.test(message) ? 'too_long' : 'bad_request';
     case 401:
       return 'invalid_key';
     case 402:
