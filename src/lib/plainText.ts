@@ -1,11 +1,11 @@
 /** Muuttaa Markdownin puhuttavaksi tekstiksi. */
 export function toPlainText(markdown: string): string {
   return markdown
-    .replace(/```[\s\S]*?(```|$)/g, ' (Koodiesimerkki ohitetaan.) ')
+    .replace(/```[\s\S]*?(```|$)/g, ' (Code example skipped.) ')
     .replace(/`([^`]+)`/g, '$1')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/https?:\/\/\S+/g, 'linkki')
+    .replace(/https?:\/\/\S+/g, 'link')
     .replace(/^\s*\|?[\s:|-]+\|[\s:|-]*$/gm, '')
     .replace(/^\s*[-*_]{3,}\s*$/gm, '')
     .replace(/^\s{0,3}#{1,6}\s+(.*?)([.!?:])?$/gm, (_, text: string, end?: string) => `${text}${end ?? '.'}`)

@@ -61,7 +61,7 @@ export function Composer({ value, onChange, onSubmit, onStop, streaming, disable
           {dictation.listening ? (
             <span role="status" className="flex items-center gap-2 text-danger">
               <span className="size-2 animate-pulse rounded-full bg-current" aria-hidden="true" />
-              Kuuntelen, puhu suomeksi
+              Listening, speak now
             </span>
           ) : (
             tools
@@ -71,8 +71,8 @@ export function Composer({ value, onChange, onSubmit, onStop, streaming, disable
           type="button"
           onClick={dictation.toggle}
           aria-pressed={dictation.listening}
-          aria-label={dictation.listening ? 'Lopeta sanelu' : 'Sanele viesti'}
-          title={dictation.listening ? 'Lopeta sanelu' : 'Sanele viesti suomeksi. Selain voi käyttää tunnistukseen verkkopalvelua.'}
+          aria-label={dictation.listening ? 'Stop dictation' : 'Dictate message'}
+          title={dictation.listening ? 'Stop dictation' : 'Dictate a message. Your browser may use an online service to recognize speech.'}
           className={`inline-flex size-9 shrink-0 items-center justify-center rounded-full transition-colors ${dictation.listening ? 'bg-danger-tint text-danger' : 'text-soft hover:bg-raised hover:text-ink'}`}
         >
           <Mic size={18} />
@@ -81,8 +81,8 @@ export function Composer({ value, onChange, onSubmit, onStop, streaming, disable
           <button
             type="button"
             onClick={onStop}
-            aria-label="Pysäytä vastaus"
-            title="Pysäytä vastaus"
+            aria-label="Stop answer"
+            title="Stop answer"
             className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-ink text-canvas"
           >
             <Square size={13} fill="currentColor" />
@@ -92,8 +92,8 @@ export function Composer({ value, onChange, onSubmit, onStop, streaming, disable
             type="button"
             onClick={submit}
             disabled={disabled || !value.trim()}
-            aria-label={submitLabel ?? 'Lähetä viesti'}
-            title={submitLabel ?? 'Lähetä viesti'}
+            aria-label={submitLabel ?? 'Send message'}
+            title={submitLabel ?? 'Send message'}
             className={`inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-full bg-accent-fill font-medium text-white transition-[filter,opacity] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 ${submitLabel ? 'px-4' : 'w-9'}`}
           >
             {submitLabel}

@@ -20,7 +20,7 @@ const fail = (c: Context, status: 400 | 401 | 402 | 403 | 413 | 502, code: Error
   c.json({ error: { code } satisfies ApiError }, status);
 
 export function createApp(env: Env) {
-  if (env.appSecret.length < 32) throw new Error('APP_SECRET puuttuu tai on liian lyhyt (vähintään 32 merkkiä).');
+  if (env.appSecret.length < 32) throw new Error('APP_SECRET is missing or too short (at least 32 characters).');
 
   const app = new Hono().basePath('/api');
   const openRouter = new OpenRouter(env.openRouterUrl);
@@ -53,23 +53,23 @@ export function createApp(env: Env) {
 
   app.get('/auth/callback', async (c) => {
     const origin = originOf(c);
-    const back = (result: string) => c.redirect(`${origin}/?yhdistys=${result}`);
+    const back = (result: string) => c.redirect(`${origin}/?connection=${result}`);
     const login = await takeLogin(c, origin, env.appSecret);
     const code = c.req.query('code');
 
-    if (!code) return back('peruttu'); // OpenRouter ei palauta koodia, jos käyttäjä kieltää luvan.
-    if (!login) return back('vanhentunut');
-    if (c.req.query('state') !== login.state) return back('virhe');
+    if (!code) return back('canceled'); // OpenRouter ei palauta koodia, jos käyttäjä kieltää luvan.
+    if (!login) return back('expired');
+    if (c.req.query('state') !== login.state) return back('error');
 
     try {
       const response = await openRouter.exchangeCode(code, login.verifier);
-      if (!response.ok) return back(response.status < 500 ? 'vanhentunut' : 'virhe');
+      if (!response.ok) return back(response.status < 500 ? 'expired' : 'error');
       const { key } = (await response.json()) as { key?: string };
-      if (!key) return back('virhe');
+      if (!key) return back('error');
       await saveSession(c, origin, env.appSecret, { key, method: 'oauth' });
       return back('ok');
     } catch {
-      return back('virhe');
+      return back('error');
     }
   });
 
@@ -162,7 +162,7 @@ export function createApp(env: Env) {
 
   app.notFound((c) => c.json({ error: { code: 'bad_request' } satisfies ApiError }, 404));
   app.onError((error, c) => {
-    console.error('Palvelinvirhe:', error.name); // Ei viestejä tai avaimia lokiin.
+    console.error('Server error:', error.name); // Ei viestejä tai avaimia lokiin.
     return c.json({ error: { code: 'server' } satisfies ApiError }, 500);
   });
 

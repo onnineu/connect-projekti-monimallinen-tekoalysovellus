@@ -7,7 +7,7 @@ export const CATEGORIES: { id: Category; label: string; maker: string }[] = [
   { id: 'claude', label: 'Claude', maker: 'Anthropic' },
   { id: 'gpt', label: 'GPT', maker: 'OpenAI' },
   { id: 'gemini', label: 'Gemini', maker: 'Google' },
-  { id: 'auto', label: 'Automaattinen', maker: 'OpenRouter' },
+  { id: 'auto', label: 'Automatic', maker: 'OpenRouter' },
 ];
 
 /** OpenRouterin mallirajapinnan kentät, joita sovellus käyttää. */
@@ -58,7 +58,7 @@ export function parseModels(models: ApiModel[], today = new Date().toISOString()
       {
         id: model.id,
         slug: model.canonical_slug ?? model.id,
-        name: category === 'auto' ? 'Automaattinen valinta' : stripMaker(model.name),
+        name: category === 'auto' ? 'Automatic choice' : stripMaker(model.name),
         maker: CATEGORIES.find((c) => c.id === category)!.maker,
         category,
         contextLength: model.context_length ?? null,
@@ -75,10 +75,10 @@ export function parseModels(models: ApiModel[], today = new Date().toISOString()
 /** Mallilista haetaan selaimesta suoraan OpenRouterin julkisesta rajapinnasta ilman avainta. */
 export async function fetchModels(signal?: AbortSignal): Promise<ModelInfo[]> {
   const response = await fetch(MODELS_URL, { signal, credentials: 'omit' });
-  if (!response.ok) throw new Error(`Mallilista: ${response.status}`);
+  if (!response.ok) throw new Error(`Model list: ${response.status}`);
   const { data } = (await response.json()) as { data: ApiModel[] };
   const models = parseModels(data);
-  if (models.length === 0) throw new Error('Mallilista on tyhjä');
+  if (models.length === 0) throw new Error('The model list is empty');
   return models;
 }
 
@@ -100,8 +100,8 @@ export function findModel(models: ModelInfo[], id: string | null): ModelInfo | u
 }
 
 export function modelName(models: ModelInfo[], id: string | null): string {
-  if (!id) return 'Tuntematon malli';
-  if (id === AUTO_MODEL) return 'Automaattinen valinta';
+  if (!id) return 'Unknown model';
+  if (id === AUTO_MODEL) return 'Automatic choice';
   return findModel(models, id)?.name ?? id;
 }
 

@@ -15,8 +15,8 @@ export function useCopy() {
     } catch {
       useUi.getState().toast({
         kind: 'error',
-        title: 'Kopiointi ei onnistunut',
-        help: 'Selain esti leikepöydän käytön. Valitse teksti ja kopioi se itse.',
+        title: 'Couldn’t copy',
+        help: 'Your browser blocked the clipboard. Select the text and copy it yourself.',
       });
     }
   };

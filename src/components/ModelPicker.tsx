@@ -29,7 +29,7 @@ function PickerDialog({ current, onPick }: { current: string; onPick: (id: strin
   };
 
   return (
-    <Dialog title="Valitse malli" onClose={close} className="max-w-2xl">
+    <Dialog title="Choose a model" onClose={close} className="max-w-2xl">
       <div className="px-5">
         <label className="flex h-10 items-center gap-2.5 rounded-lg border border-line bg-canvas px-3 focus-within:border-accent">
           <Search size={16} className="text-soft" aria-hidden="true" />
@@ -37,12 +37,12 @@ function PickerDialog({ current, onPick }: { current: string; onPick: (id: strin
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Hae mallin nimellä"
-            aria-label="Hae mallia"
+            placeholder="Search by model name"
+            aria-label="Search models"
             className="h-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-soft max-sm:text-base"
           />
         </label>
-        <div role="group" aria-label="Mallin tyyppi" className="mt-3 flex gap-1 overflow-x-auto border-b border-line">
+        <div role="group" aria-label="Model type" className="mt-3 flex gap-1 overflow-x-auto border-b border-line">
           {CATEGORIES.map(({ id, label }) => {
             const selected = !searching && category === id;
             return (
@@ -70,29 +70,29 @@ function PickerDialog({ current, onPick }: { current: string; onPick: (id: strin
         ))}
         {found.length === 0 && (
           <div className="px-3 py-10 text-center text-soft">
-            {loading && models.length === 0 && <p>Haetaan malleja OpenRouterista</p>}
+            {loading && models.length === 0 && <p>Loading models from OpenRouter</p>}
             {!loading && models.length === 0 && (
               <>
-                <p className="font-semibold text-ink">Mallilistaa ei saatu haettua</p>
-                <p className="mt-1">Tarkista verkkoyhteys ja päivitä lista.</p>
+                <p className="font-semibold text-ink">Couldn’t load the model list</p>
+                <p className="mt-1">Check your internet connection and refresh the list.</p>
               </>
             )}
-            {models.length > 0 && <p>{searching ? `Haulla "${query.trim()}" ei löytynyt malleja.` : 'Tässä ryhmässä ei ole nyt malleja.'}</p>}
+            {models.length > 0 && <p>{searching ? `No models match "${query.trim()}".` : 'There are no models in this group right now.'}</p>}
           </div>
         )}
       </div>
 
       <footer className="flex items-center justify-between gap-4 border-t border-line py-2.5 pr-3 pl-5 text-[13px] text-soft">
         <p>
-          Hinta on kysymys / vastaus miljoonaa tokenia kohden. Token on sanan osa.
+          Prices are question / answer per million tokens. A token is a piece of a word.
           <br />
           {failed && models.length > 0
-            ? 'Päivitys ei onnistunut. Näkyvissä on edellinen lista.'
-            : fetchedAt && `Lista haettu ${new Intl.DateTimeFormat('fi-FI', { dateStyle: 'short', timeStyle: 'short' }).format(fetchedAt)}`}
+            ? 'Couldn’t refresh. Showing the previous list.'
+            : fetchedAt && `List updated ${formatDate(fetchedAt, true)}`}
         </p>
         <Button variant="quiet" onClick={() => void refresh()} disabled={loading} className="shrink-0">
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
-          Päivitä lista
+          Refresh list
         </Button>
       </footer>
     </Dialog>
@@ -102,9 +102,9 @@ function PickerDialog({ current, onPick }: { current: string; onPick: (id: strin
 function ModelRow({ model, selected, onPick }: { model: ModelInfo; selected: boolean; onPick: (id: string) => void }) {
   const auto = model.category === 'auto';
   const facts = [
-    model.contextLength && !auto && `Muisti ${formatContext(model.contextLength)}`,
-    model.reasoning && !auto && 'Päättelevä',
-    model.expires && `Poistuu ${formatDate(model.expires)}`,
+    model.contextLength && !auto && `Memory ${formatContext(model.contextLength)}`,
+    model.reasoning && !auto && 'Reasoning',
+    model.expires && `Retires ${formatDate(model.expires)}`,
   ].filter(Boolean);
 
   return (
@@ -118,15 +118,15 @@ function ModelRow({ model, selected, onPick }: { model: ModelInfo; selected: boo
         <span className="flex items-center gap-2 font-semibold">
           <ModelMark model={model.id} />
           <span className="truncate">{model.name}</span>
-          {selected && <Check size={15} className="shrink-0 text-accent" aria-label="Valittu" />}
+          {selected && <Check size={15} className="shrink-0 text-accent" aria-label="Selected" />}
         </span>
         <span className="mt-0.5 block truncate font-mono text-xs text-soft">{model.id}</span>
         {auto && (
           <span className="mt-1.5 block text-sm text-soft">
-            OpenRouter valitsee jokaiseen viestiin sopivan mallin. Näet vastauksen yhteydessä, mikä malli vastasi.
+            OpenRouter picks a suitable model for each message. You’ll see which model answered next to the answer.
           </span>
         )}
-        {model.aliasOf && <span className="mt-1 block text-[13px] text-soft">Aina uusin versio, nyt {model.aliasOf}</span>}
+        {model.aliasOf && <span className="mt-1 block text-[13px] text-soft">Always the newest version, currently {model.aliasOf}</span>}
         {facts.length > 0 && <span className="mt-1 block text-[13px] text-soft">{facts.join(' · ')}</span>}
       </span>
       <span className="text-right text-[13px] whitespace-nowrap tabular-nums">

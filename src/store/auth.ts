@@ -49,12 +49,12 @@ export const useAuth = create<AuthState>()((set, get) => ({
       await disconnect();
     } catch (error) {
       const text = describeError(error instanceof ConnectError ? error.detail : { code: 'server' });
-      useUi.getState().toast({ kind: 'error', title: 'Tilin irrottaminen ei onnistunut', help: text.help });
+      useUi.getState().toast({ kind: 'error', title: 'Couldn’t disconnect your account', help: text.help });
       return;
     }
     writeSetting('connectedBefore', null);
     set({ phase: 'disconnected', status: null });
-    useUi.getState().toast({ kind: 'success', title: 'Tili on irrotettu tästä sovelluksesta' });
+    useUi.getState().toast({ kind: 'success', title: 'Account disconnected from this app' });
   },
 
   markExpired: () => set({ phase: 'expired', status: null }),

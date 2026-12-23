@@ -25,17 +25,17 @@ function NewComparison() {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div ref={content} className="mx-auto flex min-h-full max-w-2xl flex-col justify-center px-4 py-10 sm:px-6">
-        <h2 className="text-[28px] leading-tight font-bold tracking-tight text-balance sm:text-4xl">Kysy samaa usealta mallilta</h2>
+        <h2 className="text-[28px] leading-tight font-bold tracking-tight text-balance sm:text-4xl">Ask several models the same thing</h2>
         <p className="mt-3 text-soft sm:text-base">
-          Näet vastaukset vierekkäin ja voit yhdistää niistä parhaat yhdeksi. Jokainen malli laskutetaan erikseen.
+          See the answers side by side and combine the best parts into one. Each model is billed separately.
         </p>
 
-        <ul aria-label="Vertailtavat mallit" className="mt-7 flex flex-wrap gap-2">
+        <ul aria-label="Models to compare" className="mt-7 flex flex-wrap gap-2">
           {models.map((model, index) => (
             <li key={index} className="flex max-w-full items-center rounded-lg border border-line bg-surface">
-              <ModelButton model={model} onPick={(id) => setModelAt(index, id)} label={`Vaihda malli ${index + 1}`} />
+              <ModelButton model={model} onPick={(id) => setModelAt(index, id)} label={`Change model ${index + 1}`} />
               {models.length > MIN_MODELS && (
-                <IconButton label="Poista malli vertailusta" className="size-8!" onClick={() => removeModelAt(index)}>
+                <IconButton label="Remove model from comparison" className="size-8!" onClick={() => removeModelAt(index)}>
                   <X size={15} />
                 </IconButton>
               )}
@@ -44,14 +44,14 @@ function NewComparison() {
           {models.length > 0 && models.length < MAX_MODELS && (
             <li>
               <Button onClick={addModel} className="h-9.5! border-dashed">
-                <Plus size={16} aria-hidden="true" /> Lisää malli
+                <Plus size={16} aria-hidden="true" /> Add model
               </Button>
             </li>
           )}
           {models.length === 0 && (
             <li className="flex items-center gap-3 text-sm text-soft">
-              {failed ? 'Mallilistaa ei saatu haettua. Tarkista verkkoyhteys.' : 'Haetaan malleja OpenRouterista'}
-              {failed && <Button onClick={() => void useModels.getState().refresh()}>Hae uudelleen</Button>}
+              {failed ? 'Couldn’t load the model list. Check your internet connection.' : 'Loading models from OpenRouter'}
+              {failed && <Button onClick={() => void useModels.getState().refresh()}>Reload</Button>}
             </li>
           )}
         </ul>
@@ -62,8 +62,8 @@ function NewComparison() {
             onChange={setQuestion}
             onSubmit={run}
             disabled={models.length < MIN_MODELS}
-            placeholder="Kirjoita kysymys kaikille malleille"
-            submitLabel="Vertaa"
+            placeholder="Type a question for all models"
+            submitLabel="Ask all"
             minRows={3}
           />
         </div>
@@ -93,7 +93,7 @@ function Results({ comparison }: { comparison: Comparison }) {
           <h2 className="max-h-40 min-w-0 flex-1 overflow-y-auto text-lg font-semibold wrap-anywhere whitespace-pre-wrap">{comparison.question}</h2>
           <Button onClick={startNew} className="h-9! shrink-0">
             <Plus size={16} aria-hidden="true" />
-            <span className="max-sm:sr-only">Uusi vertailu</span>
+            <span className="max-sm:sr-only">New comparison</span>
           </Button>
         </div>
 
@@ -102,8 +102,8 @@ function Results({ comparison }: { comparison: Comparison }) {
             <AnswerBlock
               id={`${comparison.id}:merge`}
               answer={comparison.merged}
-              copyLabel="Kopioi yhdistetty vastaus"
-              action={merging ? <StopButton label="Pysäytä yhdistäminen" onStop={() => stopMerge(comparison.id)} /> : undefined}
+              copyLabel="Copy combined answer"
+              action={merging ? <StopButton label="Stop combining" onStop={() => stopMerge(comparison.id)} /> : undefined}
               onRetry={startMerge}
               onPickModel={() =>
                 useUi.getState().openPicker(mergeModel, (model) => {
@@ -121,7 +121,7 @@ function Results({ comparison }: { comparison: Comparison }) {
           {comparison.answers.map((answer, index) => (
             <section
               key={answer.id}
-              aria-label={`Vastaus ${index + 1}`}
+              aria-label={`Answer ${index + 1}`}
               className="min-w-0 snap-start border-line px-4 pt-3 pb-6 not-first:border-l sm:px-6"
             >
               <AnswerBlock
@@ -129,7 +129,7 @@ function Results({ comparison }: { comparison: Comparison }) {
                 answer={answer}
                 action={
                   answer.status === 'streaming' ? (
-                    <StopButton label={`Pysäytä vastaus ${index + 1}`} onStop={() => stop(comparison.id, answer.id)} />
+                    <StopButton label={`Stop answer ${index + 1}`} onStop={() => stop(comparison.id, answer.id)} />
                   ) : answer.content.trim() ? (
                     <label className="flex h-8 shrink-0 cursor-pointer items-center gap-2 text-[13px] text-soft">
                       <input
@@ -138,7 +138,7 @@ function Results({ comparison }: { comparison: Comparison }) {
                         onChange={() => toggleIncluded(comparison.id, answer.id)}
                         className="size-4 accent-accent-fill"
                       />
-                      Mukaan
+                      Include
                     </label>
                   ) : undefined
                 }
@@ -153,15 +153,15 @@ function Results({ comparison }: { comparison: Comparison }) {
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-line bg-surface px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:px-5">
         <p className="min-w-0 flex-1 text-sm text-soft max-sm:basis-full max-sm:px-1">
           {waiting
-            ? 'Voit yhdistää, kun vastaukset ovat valmiit.'
+            ? 'You can combine them once the answers are ready.'
             : chosen < 2
-              ? 'Valitse vähintään kaksi vastausta yhdistettäväksi.'
-              : `Yhdistetään ${chosen} vastausta. Tämä on erillinen maksullinen pyyntö.`}
+              ? 'Choose at least two answers to combine.'
+              : `Combines ${chosen} answers. This is a separate paid request.`}
         </p>
-        <ModelButton model={mergeModel} onPick={setMergeModel} label="Vaihda yhdistävää mallia" disabled={merging} className="max-sm:basis-full max-sm:justify-start max-sm:border max-sm:border-line" />
+        <ModelButton model={mergeModel} onPick={setMergeModel} label="Change the model that combines" disabled={merging} className="max-sm:basis-full max-sm:justify-start max-sm:border max-sm:border-line" />
         <Button variant="primary" disabled={waiting || merging || chosen < 2} onClick={startMerge} className="whitespace-nowrap max-sm:basis-full">
           <Merge size={16} aria-hidden="true" />
-          {merging ? 'Yhdistetään' : 'Yhdistä parhaat vastaukset'}
+          {merging ? 'Combining' : 'Combine the best answers'}
         </Button>
       </div>
     </div>
@@ -171,9 +171,9 @@ function Results({ comparison }: { comparison: Comparison }) {
 function Merged({ children }: { children: React.ReactNode }) {
   const box = useReveal<HTMLElement>({ y: 12 });
   return (
-    <section ref={box} aria-label="Yhdistetty vastaus" className="mx-3 mb-6 rounded-2xl border border-accent/40 bg-accent-tint px-4 py-4 sm:mx-6 sm:px-6">
+    <section ref={box} aria-label="Combined answer" className="mx-3 mb-6 rounded-2xl border border-accent/40 bg-accent-tint px-4 py-4 sm:mx-6 sm:px-6">
       <div className="max-w-3xl">
-        <h3 className="mb-1 text-lg font-bold">Yhdistetty vastaus</h3>
+        <h3 className="mb-1 text-lg font-bold">Combined answer</h3>
         {children}
       </div>
     </section>

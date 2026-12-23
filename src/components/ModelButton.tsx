@@ -8,7 +8,7 @@ export function ModelButton({
   model,
   onPick,
   className = '',
-  label = 'Vaihda mallia',
+  label = 'Change model',
   disabled,
 }: {
   model: string;
@@ -23,7 +23,7 @@ export function ModelButton({
     <button
       type="button"
       disabled={disabled}
-      aria-label={`${label}. Nyt valittu: ${name}`}
+      aria-label={`${label}. Selected: ${name}`}
       onClick={() => useUi.getState().openPicker(model, onPick)}
       className={`inline-flex h-9 min-w-0 items-center gap-2 rounded-lg px-2.5 text-sm font-semibold transition-colors hover:bg-raised disabled:opacity-50 ${className}`}
     >

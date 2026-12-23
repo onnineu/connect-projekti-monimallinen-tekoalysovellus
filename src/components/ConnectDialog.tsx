@@ -15,7 +15,7 @@ export function ConnectDialog() {
   const connected = useAuth((s) => s.phase === 'connected');
   if (!open) return null;
   return (
-    <Dialog title={connected ? 'OpenRouter-tilisi' : 'Yhdistä OpenRouter'} onClose={() => setOpen(false)}>
+    <Dialog title={connected ? 'Your OpenRouter account' : 'Connect OpenRouter'} onClose={() => setOpen(false)}>
       <div className="overflow-y-auto px-5 pb-5">{connected ? <Account /> : <ConnectOptions />}</div>
     </Dialog>
   );
@@ -27,20 +27,20 @@ function ConnectOptions() {
     <>
       {phase === 'expired' && (
         <div className="mb-4 rounded-xl bg-danger-tint px-4 py-3 text-sm">
-          <p className="font-semibold">Kirjautuminen on vanhentunut</p>
-          <p className="mt-1">Yhdistä tilisi uudelleen. Keskustelusi ovat tallessa tässä selaimessa.</p>
+          <p className="font-semibold">Your sign-in has expired</p>
+          <p className="mt-1">Connect your account again. Your chats are still saved in this browser.</p>
         </div>
       )}
       <p>
-        Connect AI käyttää tekoälymalleja OpenRouter-palvelun kautta. Maksat vain omasta käytöstäsi suoraan OpenRouterille, etkä
-        tarvitse erillisiä tilejä Claudeen, ChatGPT:hen tai Geminiin.
+        Connect AI uses AI models through OpenRouter. You pay OpenRouter directly, only for what you use, and you don’t need
+        separate accounts for Claude, ChatGPT or Gemini.
       </p>
       <a href={LOGIN_URL} className={buttonClass('primary', 'mt-4 h-11 w-full')}>
-        Yhdistä OpenRouter
+        Connect OpenRouter
         <ArrowRight size={17} aria-hidden="true" />
       </a>
       <p className="mt-2 text-sm text-soft">
-        Kirjaudut OpenRouterin omalla sivulla ja palaat sitten tänne. Connect AI ei näe salasanaasi.
+        You sign in on OpenRouter’s own page and then come back here. Connect AI never sees your password.
       </p>
       <KeyForm />
     </>
@@ -67,7 +67,7 @@ function KeyForm() {
     }
     setKey('');
     useUi.getState().setConnect(false);
-    useUi.getState().toast({ kind: 'success', title: 'API-avain on yhdistetty' });
+    useUi.getState().toast({ kind: 'success', title: 'API key connected' });
   };
 
   if (!open) {
@@ -75,9 +75,9 @@ function KeyForm() {
       <div className="mt-5 border-t border-line pt-4">
         <Button className="w-full" onClick={() => setOpen(true)}>
           <KeyRound size={16} aria-hidden="true" />
-          Yhdistä omalla API-avaimella
+          Use your own API key
         </Button>
-        <p className="mt-2 text-sm text-soft">Vaihtoehto, jos olet jo luonut avaimen OpenRouterissa.</p>
+        <p className="mt-2 text-sm text-soft">An alternative if you’ve already created a key in OpenRouter.</p>
       </div>
     );
   }
@@ -85,7 +85,7 @@ function KeyForm() {
   return (
     <form onSubmit={(event) => void submit(event)} className="mt-5 border-t border-line pt-4">
       <label htmlFor={field} className="font-semibold">
-        OpenRouter API-avain
+        OpenRouter API key
       </label>
       <input
         id={field}
@@ -99,9 +99,9 @@ function KeyForm() {
         className="mt-1.5 block h-11 w-full rounded-lg border border-line bg-canvas px-3 font-mono text-sm outline-none focus:border-accent max-sm:text-base"
       />
       <p className="mt-2 text-sm text-soft">
-        Avain salataan evästeeseen, jota sivun koodi ei voi lukea. Sitä ei näytetä enää kokonaan.{' '}
+        The key is encrypted in a cookie that the page’s code can’t read. It’s never shown in full again.{' '}
         <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer" className="text-accent underline underline-offset-2">
-          Luo avain OpenRouterissa
+          Create a key in OpenRouter
         </a>
       </p>
       {error && (
@@ -110,7 +110,7 @@ function KeyForm() {
         </div>
       )}
       <Button type="submit" variant="primary" disabled={!key.trim() || busy} className="mt-4 w-full">
-        {busy ? 'Tarkistetaan avainta' : 'Yhdistä avaimella'}
+        {busy ? 'Checking the key' : 'Connect with key'}
       </Button>
     </form>
   );
@@ -122,15 +122,15 @@ function Account() {
   if (!status) return null;
 
   const rows: [string, string][] = [
-    ['Yhdistetty', status.method === 'oauth' ? 'OpenRouter-kirjautumisella' : 'Omalla API-avaimella'],
-    ['Avain', `päättyy ${status.keyHint}`],
+    ['Connected with', status.method === 'oauth' ? 'OpenRouter sign-in' : 'Your own API key'],
+    ['Key', `ends in ${status.keyHint}`],
   ];
-  if (status.balance != null) rows.push(['Saldo', formatMoney(status.balance)]);
-  if (status.usage != null) rows.push(['Tällä avaimella käytetty', formatMoney(status.usage)]);
+  if (status.balance != null) rows.push(['Balance', formatMoney(status.balance)]);
+  if (status.usage != null) rows.push(['Used with this key', formatMoney(status.usage)]);
   if (status.limit != null) {
-    rows.push(['Kuluraja', `${formatMoney(status.limit)}, jäljellä ${formatMoney(Math.max(0, status.limitRemaining ?? 0))}`]);
+    rows.push(['Spending limit', `${formatMoney(status.limit)}, ${formatMoney(Math.max(0, status.limitRemaining ?? 0))} left`]);
   }
-  if (status.expiresAt) rows.push(['Voimassa', `${formatDate(status.expiresAt)} asti`]);
+  if (status.expiresAt) rows.push(['Valid until', formatDate(status.expiresAt)]);
 
   return (
     <>
@@ -142,9 +142,9 @@ function Account() {
           </div>
         ))}
       </dl>
-      {!status.verified && <p className="mt-2 text-sm text-soft">Tilin tietoja ei saatu juuri nyt OpenRouterista.</p>}
+      {!status.verified && <p className="mt-2 text-sm text-soft">Couldn’t get your account details from OpenRouter right now.</p>}
       {status.verified && status.balance == null && (
-        <p className="mt-2 text-sm text-soft">OpenRouter ei anna tilin saldoa tälle avaimelle. Näet sen OpenRouterin sivulta.</p>
+        <p className="mt-2 text-sm text-soft">OpenRouter doesn’t share the account balance with this key. You can see it on OpenRouter’s site.</p>
       )}
       <a
         href="https://openrouter.ai/settings/credits"
@@ -152,7 +152,7 @@ function Account() {
         rel="noopener noreferrer"
         className={buttonClass('secondary', 'mt-4 w-full')}
       >
-        Lisää saldoa OpenRouterissa
+        Add credits in OpenRouter
         <ExternalLink size={15} aria-hidden="true" />
       </a>
       <div className="mt-5 border-t border-line pt-4">
@@ -166,12 +166,12 @@ function Account() {
             setBusy(false);
           }}
         >
-          Irrota tili
+          Disconnect account
         </Button>
         <p className="mt-2 text-sm text-soft">
-          Connect AI unohtaa avaimen heti, ja keskustelut jäävät selaimeesi. Avain on silti olemassa OpenRouterissa, kunnes{' '}
+          Connect AI forgets the key right away, and your chats stay in your browser. The key still exists in OpenRouter until{' '}
           <a href={status.keyUrl} target="_blank" rel="noopener noreferrer" className="text-accent underline underline-offset-2">
-            poistat sen siellä
+            you delete it there
           </a>
           .
         </p>

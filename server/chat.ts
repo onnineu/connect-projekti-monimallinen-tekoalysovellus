@@ -93,8 +93,8 @@ function waitingStream(
     writer.closed.catch(() => {
       if (waiting) abort.abort();
     });
-    const beat = setInterval(() => void writer.write(encoder.encode(': odotetaan mallia\n\n')).catch(() => {}), HEARTBEAT_MS);
-    void writer.write(encoder.encode(': odotetaan mallia\n\n')).catch(() => {});
+    const beat = setInterval(() => void writer.write(encoder.encode(': waiting for the model\n\n')).catch(() => {}), HEARTBEAT_MS);
+    void writer.write(encoder.encode(': waiting for the model\n\n')).catch(() => {});
     const outcome = await pending;
     clearInterval(beat);
     try {

@@ -48,17 +48,17 @@ function SidebarContent({ close }: { close: () => void }) {
     <>
       <div className="flex h-14 items-center justify-between pr-2.5 pl-4">
         <Wordmark />
-        <IconButton label="Sulje valikko" className="lg:hidden" onClick={close}>
+        <IconButton label="Close menu" className="lg:hidden" onClick={close}>
           <X size={18} />
         </IconButton>
       </div>
 
-      <nav aria-label="Näkymä" className="mx-3 mt-1 grid grid-cols-2 gap-1 rounded-xl bg-canvas p-1">
+      <nav aria-label="View" className="mx-3 mt-1 grid grid-cols-2 gap-1 rounded-xl bg-canvas p-1">
         <ViewTab view="chat" current={view} onSelect={setView} icon={<MessageSquare size={15} aria-hidden="true" />}>
           Chat
         </ViewTab>
         <ViewTab view="compare" current={view} onSelect={setView} icon={<Columns3 size={15} aria-hidden="true" />}>
-          Vertailu
+          Compare
         </ViewTab>
       </nav>
 
@@ -73,7 +73,7 @@ function SidebarContent({ close }: { close: () => void }) {
           }}
         >
           <Plus size={17} aria-hidden="true" />
-          {view === 'chat' ? 'Uusi keskustelu' : 'Uusi vertailu'}
+          {view === 'chat' ? 'New chat' : 'New comparison'}
         </Button>
       </div>
 
@@ -89,9 +89,9 @@ function SidebarContent({ close }: { close: () => void }) {
           className="flex h-9.5 w-full items-center gap-2.5 rounded-lg px-2.5 text-sm text-soft hover:bg-raised hover:text-ink"
         >
           {theme === 'dark' ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
-          {theme === 'dark' ? 'Vaalea teema' : 'Tumma teema'}
+          {theme === 'dark' ? 'Light theme' : 'Dark theme'}
         </button>
-        <p className="px-2.5 pt-1.5 pb-1 text-xs text-soft">Keskustelut tallentuvat vain tähän selaimeen.</p>
+        <p className="px-2.5 pt-1.5 pb-1 text-xs text-soft">Chats are saved only in this browser.</p>
       </div>
     </>
   );
@@ -153,9 +153,9 @@ function ListItem({
           ))}
         </span>
         <span className="truncate">{title}</span>
-        {busy && <span className="sr-only">, vastaus kesken</span>}
+        {busy && <span className="sr-only">, answering</span>}
       </button>
-      <Menu label={`Toiminnot: ${title}`} items={items} className="size-8! lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100" />
+      <Menu label={`Actions: ${title}`} items={items} className="size-8! lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100" />
     </li>
   );
 }
@@ -164,7 +164,7 @@ function ChatList({ close }: { close: () => void }) {
   const { chats, open, active, show } = useChats();
   const list = Object.values(chats).sort((a, b) => b.updatedAt - a.updatedAt);
   return (
-    <ul aria-label="Keskustelut" className="space-y-0.5">
+    <ul aria-label="Chats" className="space-y-0.5">
       {list.map((chat) => (
         <ListItem
           key={chat.id}
@@ -178,7 +178,7 @@ function ChatList({ close }: { close: () => void }) {
           }}
           items={[
             {
-              label: 'Avaa rinnalle',
+              label: 'Open side by side',
               icon: <Columns2 size={15} />,
               disabled: open.includes(chat.id) || open.length >= MAX_PANELS || !active,
               onSelect: () => {
@@ -200,16 +200,16 @@ export function chatActions(id: string): MenuItem[] {
   const title = chats[id]?.title ?? '';
   const ui = useUi.getState();
   return [
-    { label: 'Nimeä uudelleen', icon: <Pencil size={15} />, onSelect: () => ui.rename({ title, onSave: (next) => rename(id, next) }) },
+    { label: 'Rename', icon: <Pencil size={15} />, onSelect: () => ui.rename({ title, onSave: (next) => rename(id, next) }) },
     {
-      label: 'Poista',
+      label: 'Delete',
       icon: <Trash2 size={15} />,
       danger: true,
       onSelect: () =>
         ui.confirm({
-          title: 'Poistetaanko keskustelu?',
-          help: `"${title}" poistetaan tästä selaimesta pysyvästi.`,
-          confirmLabel: 'Poista keskustelu',
+          title: 'Delete this chat?',
+          help: `"${title}" will be permanently deleted from this browser.`,
+          confirmLabel: 'Delete chat',
           onConfirm: () => remove(id),
         }),
     },
@@ -220,9 +220,9 @@ function ComparisonList({ close }: { close: () => void }) {
   const { comparisons, current, show, rename, remove } = useCompare();
   const ui = useUi.getState();
   const list = Object.values(comparisons).sort((a, b) => b.updatedAt - a.updatedAt);
-  if (list.length === 0) return <p className="px-2.5 py-3 text-sm text-soft">Tekemäsi vertailut tulevat tähän.</p>;
+  if (list.length === 0) return <p className="px-2.5 py-3 text-sm text-soft">Your comparisons will appear here.</p>;
   return (
-    <ul aria-label="Vertailut" className="space-y-0.5">
+    <ul aria-label="Comparisons" className="space-y-0.5">
       {list.map((comparison) => (
         <ListItem
           key={comparison.id}
@@ -236,19 +236,19 @@ function ComparisonList({ close }: { close: () => void }) {
           }}
           items={[
             {
-              label: 'Nimeä uudelleen',
+              label: 'Rename',
               icon: <Pencil size={15} />,
               onSelect: () => ui.rename({ title: comparison.title, onSave: (next) => rename(comparison.id, next) }),
             },
             {
-              label: 'Poista',
+              label: 'Delete',
               icon: <Trash2 size={15} />,
               danger: true,
               onSelect: () =>
                 ui.confirm({
-                  title: 'Poistetaanko vertailu?',
-                  help: `"${comparison.title}" poistetaan tästä selaimesta pysyvästi.`,
-                  confirmLabel: 'Poista vertailu',
+                  title: 'Delete this comparison?',
+                  help: `"${comparison.title}" will be permanently deleted from this browser.`,
+                  confirmLabel: 'Delete comparison',
                   onConfirm: () => remove(comparison.id),
                 }),
             },
@@ -268,9 +268,9 @@ function DeleteAll() {
       type="button"
       onClick={() =>
         useUi.getState().confirm({
-          title: 'Poistetaanko kaikki keskustelut?',
-          help: `Tästä selaimesta poistetaan pysyvästi kaikki keskustelut (${chatCount}) ja vertailut (${compareCount}). Tätä ei voi perua.`,
-          confirmLabel: 'Poista kaikki',
+          title: 'Delete all chats?',
+          help: `All chats (${chatCount}) and comparisons (${compareCount}) will be permanently deleted from this browser. This can’t be undone.`,
+          confirmLabel: 'Delete all',
           onConfirm: () => {
             void useCompare.getState().removeAll();
             void useChats.getState().removeAll();
@@ -280,7 +280,7 @@ function DeleteAll() {
       className="flex h-9.5 w-full items-center gap-2.5 rounded-lg px-2.5 text-sm text-soft hover:bg-raised hover:text-ink"
     >
       <Trash2 size={16} aria-hidden="true" />
-      Poista kaikki keskustelut
+      Delete all chats
     </button>
   );
 }

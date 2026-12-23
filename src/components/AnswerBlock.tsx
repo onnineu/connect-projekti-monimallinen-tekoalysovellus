@@ -38,7 +38,7 @@ export function AnswerModel({ answer }: { answer: Answer }) {
       </span>
       {rerouted && (
         <span className="shrink-0 text-[13px] text-soft">
-          {answer.model === AUTO_MODEL ? 'automaattisesti valittu' : ''}
+          {answer.model === AUTO_MODEL ? 'chosen automatically' : ''}
         </span>
       )}
     </div>
@@ -54,7 +54,7 @@ export function StopButton({ onStop, label }: { onStop: () => void; label: strin
       className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-line px-2.5 text-[13px] font-medium hover:bg-raised"
     >
       <Square size={11} fill="currentColor" aria-hidden="true" />
-      Pysäytä
+      Stop
     </button>
   );
 }
@@ -67,7 +67,7 @@ function SpeechControls({ id, text }: { id: string; text: string }) {
   if (!playing) {
     return (
       <Button variant="quiet" onClick={() => void play(id, text)}>
-        <Volume2 size={15} aria-hidden="true" /> Kuuntele
+        <Volume2 size={15} aria-hidden="true" /> Listen
       </Button>
     );
   }
@@ -75,15 +75,15 @@ function SpeechControls({ id, text }: { id: string; text: string }) {
     <>
       {paused ? (
         <Button variant="quiet" onClick={resume}>
-          <Play size={14} aria-hidden="true" /> Jatka
+          <Play size={14} aria-hidden="true" /> Resume
         </Button>
       ) : (
         <Button variant="quiet" onClick={pause}>
-          <Pause size={14} aria-hidden="true" /> Keskeytä
+          <Pause size={14} aria-hidden="true" /> Pause
         </Button>
       )}
       <Button variant="quiet" onClick={stop}>
-        <Square size={12} aria-hidden="true" /> Lopeta
+        <Square size={12} aria-hidden="true" /> Stop
       </Button>
     </>
   );
@@ -100,7 +100,7 @@ interface Props {
 }
 
 /** Yksi vastaus: malli, sisältö, tila ja toiminnot. Käytössä chatissa, vertailussa ja yhdistämisessä. */
-export const AnswerBlock = memo(function AnswerBlock({ id, answer, action, onRetry, onPickModel, copyLabel = 'Kopioi' }: Props) {
+export const AnswerBlock = memo(function AnswerBlock({ id, answer, action, onRetry, onPickModel, copyLabel = 'Copy' }: Props) {
   const elapsed = useElapsed(answer);
   const { copied, copy } = useCopy();
   const streaming = answer.status === 'streaming';
@@ -122,14 +122,14 @@ export const AnswerBlock = memo(function AnswerBlock({ id, answer, action, onRet
               <span className="size-1.5 rounded-full bg-current" />
               <span className="size-1.5 rounded-full bg-current" />
             </span>
-            Odotetaan vastausta
+            Waiting for an answer
           </p>
         )}
         {answer.status === 'stopped' && (
-          <p className="text-sm text-soft">{hasText ? 'Pysäytit vastauksen tähän.' : 'Pysäytit vastauksen ennen kuin se alkoi.'}</p>
+          <p className="text-sm text-soft">{hasText ? 'You stopped the answer here.' : 'You stopped the answer before it started.'}</p>
         )}
         {answer.truncated && (
-          <p className="text-sm text-soft">Vastaus katkesi mallin enimmäispituuteen. Pyydä mallia jatkamaan.</p>
+          <p className="text-sm text-soft">The answer hit the model’s length limit. Ask the model to continue.</p>
         )}
         {answer.error && <ErrorNotice error={answer.error} onRetry={onRetry} onPickModel={onPickModel} />}
       </div>
@@ -139,14 +139,14 @@ export const AnswerBlock = memo(function AnswerBlock({ id, answer, action, onRet
           <>
             <Button variant="quiet" onClick={() => void copy(answer.content)}>
               {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
-              {copied ? 'Kopioitu' : copyLabel}
+              {copied ? 'Copied' : copyLabel}
             </Button>
             <SpeechControls id={id} text={answer.content} />
           </>
         )}
         {!streaming && !answer.error && onRetry && (
-          <Button variant="quiet" onClick={onRetry} title="Pyydä uusi vastaus samaan kysymykseen">
-            <RotateCcw size={14} aria-hidden="true" /> Uudestaan
+          <Button variant="quiet" onClick={onRetry} title="Get a new answer to the same question">
+            <RotateCcw size={14} aria-hidden="true" /> Regenerate
           </Button>
         )}
         {elapsed !== null && (
@@ -157,7 +157,7 @@ export const AnswerBlock = memo(function AnswerBlock({ id, answer, action, onRet
         )}
       </footer>
       <span role="status" className="sr-only">
-        {streaming ? 'Malli vastaa' : 'Vastaus on valmis'}
+        {streaming ? 'The model is answering' : 'The answer is ready'}
       </span>
     </article>
   );

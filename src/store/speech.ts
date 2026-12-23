@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { splitForSpeech, toPlainText } from '../lib/plainText.ts';
+import { languageName, pickVoice, speechLanguage } from '../lib/speechLanguage.ts';
 import { useUi } from './ui.ts';
 
 /* ---------- Vastauksen lukeminen ääneen ---------- */
@@ -16,6 +17,7 @@ interface SpeechState {
 
 let parts: string[] = [];
 let position = 0;
+let language = 'en-US';
 /** Kasvaa jokaisella komennolla. Vanhentuneiden puheiden tapahtumat tunnistetaan sen avulla. */
 let run = 0;
 
@@ -36,13 +38,12 @@ async function loadVoices(engine: SpeechSynthesis): Promise<SpeechSynthesisVoice
   });
 }
 
-const isFinnish = (voice: SpeechSynthesisVoice) => /^fi([-_]|$)/i.test(voice.lang);
-
 export const useSpeech = create<SpeechState>()((set, get) => {
   const problem = (title: string, help: string) => useUi.getState().toast({ kind: 'error', title, help });
 
-  const speakFrom = (engine: SpeechSynthesis, voice: SpeechSynthesisVoice | undefined) => {
+  const speakFrom = (engine: SpeechSynthesis) => {
     const current = ++run;
+    const voice = pickVoice(engine.getVoices(), language);
     const next = () => {
       if (current !== run) return;
       if (position >= parts.length) {
@@ -50,7 +51,7 @@ export const useSpeech = create<SpeechState>()((set, get) => {
         return;
       }
       const utterance = new SpeechSynthesisUtterance(parts[position]);
-      utterance.lang = 'fi-FI';
+      utterance.lang = voice?.lang ?? language;
       if (voice) utterance.voice = voice;
       utterance.onend = () => {
         if (current !== run) return;
@@ -61,10 +62,10 @@ export const useSpeech = create<SpeechState>()((set, get) => {
         if (current !== run || event.error === 'interrupted' || event.error === 'canceled') return;
         get().stop();
         problem(
-          'Äänen toistaminen ei onnistunut',
+          'Couldn’t play the audio',
           event.error === 'not-allowed'
-            ? 'Selain esti äänen. Napsauta sivua ja paina Kuuntele uudelleen.'
-            : 'Tarkista laitteen äänet ja yritä uudelleen. Verkkoääni vaatii toimivan internetyhteyden.',
+            ? 'Your browser blocked the sound. Click the page and press Listen again.'
+            : 'Check your device’s sound and try again. Online voices need an internet connection.',
         );
       };
       engine.speak(utterance);
@@ -79,12 +80,14 @@ export const useSpeech = create<SpeechState>()((set, get) => {
     play: async (id, markdown) => {
       const engine = synth();
       if (!engine) {
-        problem('Selaimesi ei tue ääneen lukemista', 'Kokeile Chromen, Edgen tai Safarin uusinta versiota.');
+        problem('Your browser can’t read aloud', 'Try the latest version of Chrome, Edge or Safari.');
         return;
       }
       run++;
       engine.cancel();
-      parts = splitForSpeech(toPlainText(markdown));
+      const text = toPlainText(markdown);
+      parts = splitForSpeech(text);
+      language = speechLanguage(text, navigator.languages);
       position = 0;
       if (parts.length === 0) return;
       set({ playing: id, paused: false });
@@ -92,16 +95,15 @@ export const useSpeech = create<SpeechState>()((set, get) => {
       const requested = run;
       const voices = await loadVoices(engine);
       if (requested !== run) return;
-      const finnish = voices.filter(isFinnish);
-      if (voices.length > 0 && finnish.length === 0) {
+      if (voices.length > 0 && !pickVoice(voices, language)) {
         set({ playing: null, paused: false });
         problem(
-          'Laitteessasi ei ole suomenkielistä ääntä',
-          'Lisää suomi laitteen puheäänten asetuksista ja lataa sivu uudelleen. Edge-selaimessa suomenkielinen ääni on yleensä valmiina.',
+          `Your device has no voice for ${languageName(language)}`,
+          'Add the language in your device’s text-to-speech settings and reload the page. Microsoft Edge comes with voices for many languages.',
         );
         return;
       }
-      speakFrom(engine, finnish.find((v) => v.localService) ?? finnish[0]);
+      speakFrom(engine);
     },
 
     // Selainten oma pause() ei toimi kaikilla puhelimilla, joten tauko muistaa kohdan ja jatko aloittaa samasta virkkeestä.
@@ -116,8 +118,7 @@ export const useSpeech = create<SpeechState>()((set, get) => {
       const engine = synth();
       if (!engine || !get().playing) return;
       set({ paused: false });
-      const finnish = engine.getVoices().filter(isFinnish);
-      speakFrom(engine, finnish.find((v) => v.localService) ?? finnish[0]);
+      speakFrom(engine);
     },
 
     stop: () => {

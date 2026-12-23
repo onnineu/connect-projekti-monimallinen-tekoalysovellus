@@ -26,26 +26,26 @@ const getRecognition = (): RecognitionClass | undefined => {
 
 const PROBLEMS: Record<string, { title: string; help: string }> = {
   'not-allowed': {
-    title: 'Mikrofonin käyttö on estetty',
-    help: 'Salli mikrofoni selaimen osoiterivin lukkokuvakkeesta ja yritä uudelleen.',
+    title: 'Microphone access is blocked',
+    help: 'Allow the microphone in your browser’s site settings, next to the address bar, and try again.',
   },
   'service-not-allowed': {
-    title: 'Selain esti puheentunnistuksen',
-    help: 'Tarkista selaimen ja laitteen puheentunnistuksen asetukset tai kirjoita viesti näppäimistöllä.',
+    title: 'Your browser blocked speech recognition',
+    help: 'Check the speech recognition settings of your browser and device, or type your message.',
   },
   'audio-capture': {
-    title: 'Mikrofonia ei löytynyt',
-    help: 'Tarkista, että mikrofoni on kytketty eikä toinen sovellus käytä sitä.',
+    title: 'No microphone found',
+    help: 'Check that a microphone is connected and that no other app is using it.',
   },
   network: {
-    title: 'Puheentunnistus ei saanut yhteyttä',
-    help: 'Selaimesi tunnistaa puheen verkkopalvelussa. Tarkista yhteys tai kokeile Chromea, Edgeä tai Safaria.',
+    title: 'Speech recognition couldn’t connect',
+    help: 'Your browser recognizes speech with an online service. Check your connection or try Chrome, Edge or Safari.',
   },
   'language-not-supported': {
-    title: 'Selaimesi ei tunnista suomenkielistä puhetta',
-    help: 'Kokeile toista selainta tai kirjoita viesti näppäimistöllä.',
+    title: 'Your browser can’t recognize speech in this language',
+    help: 'Dictation uses your browser’s language. Try another browser or type your message.',
   },
-  'no-speech': { title: 'Puhetta ei kuulunut', help: 'Paina mikrofonia uudelleen ja puhu lähempänä laitetta.' },
+  'no-speech': { title: 'No speech heard', help: 'Press the microphone again and speak closer to your device.' },
 };
 
 let activeStop: (() => void) | null = null;
@@ -65,8 +65,8 @@ export function useDictation(getText: () => string, setText: (text: string) => v
     if (!Recognition) {
       toast({
         kind: 'error',
-        title: 'Selaimesi ei tue puheentunnistusta',
-        help: 'Käytä Chromea, Edgeä tai Safaria, tai kirjoita viesti näppäimistöllä.',
+        title: 'Your browser doesn’t support speech recognition',
+        help: 'Use Chrome, Edge or Safari, or type your message.',
       });
       return;
     }
@@ -74,7 +74,7 @@ export function useDictation(getText: () => string, setText: (text: string) => v
 
     const instance = new Recognition();
     const before = getText().trimEnd();
-    instance.lang = 'fi-FI';
+    instance.lang = navigator.language || 'en-US';
     instance.continuous = true;
     instance.interimResults = true;
     instance.onresult = ({ results }) => {
@@ -86,8 +86,8 @@ export function useDictation(getText: () => string, setText: (text: string) => v
     instance.onerror = ({ error }) => {
       if (error === 'aborted') return;
       const problem = PROBLEMS[error] ?? {
-        title: 'Mikrofoni ei toimi',
-        help: 'Yritä uudelleen tai kirjoita viesti näppäimistöllä.',
+        title: 'The microphone isn’t working',
+        help: 'Try again or type your message.',
       };
       toast({ kind: error === 'no-speech' ? 'info' : 'error', ...problem });
     };
@@ -102,7 +102,7 @@ export function useDictation(getText: () => string, setText: (text: string) => v
       activeStop = stop;
       setListening(true);
     } catch {
-      toast({ kind: 'error', title: 'Mikrofoni ei käynnistynyt', help: 'Odota hetki ja yritä uudelleen.' });
+      toast({ kind: 'error', title: 'The microphone didn’t start', help: 'Wait a moment and try again.' });
     }
   };
 

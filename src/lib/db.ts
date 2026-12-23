@@ -4,7 +4,7 @@ import type { Chat, Comparison, ModelInfo } from './types.ts';
 interface ConnectDB extends DBSchema {
   chats: { key: string; value: Chat };
   comparisons: { key: string; value: Comparison };
-  cache: { key: 'models'; value: { models: ModelInfo[]; fetchedAt: number } };
+  cache: { key: string; value: { models: ModelInfo[]; fetchedAt: number } };
 }
 
 let connection: Promise<IDBPDatabase<ConnectDB>> | undefined;

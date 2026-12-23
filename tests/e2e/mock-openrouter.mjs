@@ -7,10 +7,10 @@ import { createServer } from 'node:http';
 
 /** Esimerkkivastaukset kuvakaappauksia varten. */
 const DEMO = {
-  anthropic: 'Aloita rauhallisesti ja anna kehon tottua.\n\n**Ensimmäiset neljä viikkoa**\n\n1. Kävele 5 minuuttia lämmittelyksi.\n2. Vuorottele: juokse 1 minuutti, kävele 2 minuuttia. Toista 8 kertaa.\n3. Harjoittele kolmesti viikossa ja pidä välipäivät.\n\nVauhti on sopiva, kun pystyt puhumaan samalla.',
-  openai: 'Tärkeintä on säännöllisyys, ei vauhti.\n\n- **Kengät:** hanki juoksukengät, joissa on hyvä vaimennus.\n- **Määrä:** 2–3 lenkkiä viikossa, 20–30 minuuttia kerrallaan.\n- **Tavoite:** 5 kilometriä yhtäjaksoisesti noin 8–10 viikossa.\n\nLisää viikkomäärää enintään 10 prosenttia kerrallaan.',
-  google: 'Tee aluksi selkeä suunnitelma.\n\n| Viikko | Juoksu | Kävely |\n|---|---|---|\n| 1–2 | 1 min | 2 min |\n| 3–4 | 2 min | 2 min |\n| 5–6 | 5 min | 1 min |\n\nLisää kahdesti viikossa lihaskuntoa jaloille ja keskivartalolle. Se vähentää rasitusvammoja.',
-  merge: 'Aloita juoksun ja kävelyn vuorottelulla kolmesti viikossa ja pidä välipäivät.\n\n1. **Lämmittele** kävelemällä 5 minuuttia.\n2. **Viikot 1–2:** juokse 1 minuutti ja kävele 2 minuuttia, 8 kertaa.\n3. **Viikot 3–6:** pidennä juoksuosuuksia vähitellen 5 minuuttiin.\n4. **Tue harjoittelua** vaimentavilla kengillä ja lihaskunnolla kahdesti viikossa.\n\nVauhti on sopiva, kun pystyt puhumaan. Lisää viikkomäärää enintään 10 prosenttia kerrallaan.\n\n## Ristiriidat\n\nMallit suosittelevat eri määrää lenkkejä: yksi kolmea, toinen kahdesta kolmeen. Kaksi riittää alkuun, jos palautuminen tuntuu hitaalta.',
+  anthropic: 'Start slowly and let your body adjust.\n\n**The first four weeks**\n\n1. Walk for 5 minutes to warm up.\n2. Alternate: run for 1 minute, walk for 2 minutes. Repeat 8 times.\n3. Train three times a week with rest days in between.\n\nThe pace is right when you can still talk.',
+  openai: 'What matters most is regularity, not speed.\n\n- **Shoes:** get running shoes with good cushioning.\n- **Amount:** 2–3 runs a week, 20–30 minutes each.\n- **Goal:** 5 kilometers without stopping in about 8–10 weeks.\n\nIncrease your weekly distance by no more than 10 percent at a time.',
+  google: 'Start with a clear plan.\n\n| Week | Run | Walk |\n|---|---|---|\n| 1–2 | 1 min | 2 min |\n| 3–4 | 2 min | 2 min |\n| 5–6 | 5 min | 1 min |\n\nAdd strength training for your legs and core twice a week. It lowers the risk of overuse injuries.',
+  merge: 'Start by alternating running and walking three times a week, with rest days in between.\n\n1. **Warm up** by walking for 5 minutes.\n2. **Weeks 1–2:** run for 1 minute and walk for 2 minutes, 8 times.\n3. **Weeks 3–6:** gradually extend the running parts to 5 minutes.\n4. **Support your training** with cushioned shoes and strength training twice a week.\n\nThe pace is right when you can still talk. Increase your weekly distance by no more than 10 percent at a time.\n\n## Disagreements\n\nThe models recommend a different number of runs: one says three, another two to three. Two is enough at first if you recover slowly.',
 };
 
 export function startMock(port) {
@@ -91,15 +91,15 @@ export function startMock(port) {
     const ALIASES = { '~anthropic/claude-sonnet-latest': 'anthropic/claude-sonnet-5.6-20261221', '~openai/gpt-sol-latest': 'openai/gpt-6.2-sol', '~google/gemini-pro-latest': 'google/gemini-4-carbon' };
     const model = ACTUAL[body.model] ?? ALIASES[body.model] ?? body.model.replace('~', '');
     const merging = body.messages[0].role === 'system';
-    const text = question.includes('juoksuharrastu')
+    const text = question.includes('How do I start running')
       ? DEMO[merging ? 'merge' : model.replace('~', '').split('/')[0]]
       : merging
-      ? 'Suomen **pääkaupunki** on Helsinki.\n\n- Asukkaita on noin 690 000.\n- Se perustettiin vuonna 1550.\n\n## Ristiriidat\n\nMallit antoivat eri väkiluvun.'
+      ? 'The **capital** of Finland is Helsinki.\n\n- It has about 690,000 residents.\n- It was founded in 1550.\n\n## Disagreements\n\nThe models gave different populations.'
       : trigger === 'pitka' || trigger === 'keski'
         ? Array.from({ length: trigger === 'pitka' ? 400 : 60 }, (_, i) => `sana${i}`).join(' ')
         : trigger === 'md'
           ? '# Otsikko\n\nTeksti, jossa on **lihavointi** ja `koodi`.\n\n```js\nconst vastaus = 42; // ' + 'pitkä rivi '.repeat(12) + '\n```\n\n| Malli | Hinta | Nopeus | Laatu |\n|---|---|---|---|\n| A | 1 € | nopea | hyvä |\n\n<img src=x onerror="window.__xss=1"><script>window.__xss=1</script>\n\n![kuva](https://example.com/a.png)'
-          : `Vastaus mallilta ${model}: ${question.replace(/\[\w+\]/, '').slice(0, 60)} Helsinki on Suomen pääkaupunki. Se sijaitsee Suomenlahden rannalla.`;
+          : `Answer from ${model}: ${question.replace(/\[\w+\]/, '').slice(0, 60)} Helsinki is the capital of Finland. It is on the coast of the Gulf of Finland.`;
 
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     const send = (data) => res.write(`data: ${typeof data === 'string' ? data : JSON.stringify(data)}\n\n`);

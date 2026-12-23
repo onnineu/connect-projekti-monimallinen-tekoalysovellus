@@ -14,7 +14,7 @@ export function ConfirmDialog() {
       <div className="px-5 pb-5">
         <p>{confirmation.help}</p>
         <div className="mt-5 flex justify-end gap-2">
-          <Button onClick={close}>Peruuta</Button>
+          <Button onClick={close}>Cancel</Button>
           <Button
             variant="danger"
             onClick={() => {
@@ -39,7 +39,7 @@ function RenameForm({ title, onSave }: { title: string; onSave: (title: string) 
   const [value, setValue] = useState(title);
   const close = () => useUi.getState().rename(null);
   return (
-    <Dialog title="Nimeä uudelleen" onClose={close}>
+    <Dialog title="Rename" onClose={close}>
       <form
         className="px-5 pb-5"
         onSubmit={(event) => {
@@ -51,7 +51,7 @@ function RenameForm({ title, onSave }: { title: string; onSave: (title: string) 
       >
         <input
           autoFocus
-          aria-label="Nimi"
+          aria-label="Name"
           value={value}
           maxLength={100}
           onChange={(event) => setValue(event.target.value)}
@@ -59,9 +59,9 @@ function RenameForm({ title, onSave }: { title: string; onSave: (title: string) 
           className="block h-11 w-full rounded-lg border border-line bg-canvas px-3 outline-none focus:border-accent max-sm:text-base"
         />
         <div className="mt-5 flex justify-end gap-2">
-          <Button onClick={close}>Peruuta</Button>
+          <Button onClick={close}>Cancel</Button>
           <Button type="submit" variant="primary" disabled={!value.trim()}>
-            Tallenna nimi
+            Save name
           </Button>
         </div>
       </form>
@@ -95,7 +95,7 @@ function ToastCard({ toast }: { toast: Toast }) {
         <p className="font-semibold">{toast.title}</p>
         {toast.help && <p className="mt-0.5 text-soft">{toast.help}</p>}
       </div>
-      <IconButton label="Sulje ilmoitus" className="size-8!" onClick={() => useUi.getState().dismiss(toast.id)}>
+      <IconButton label="Close notification" className="size-8!" onClick={() => useUi.getState().dismiss(toast.id)}>
         <X size={15} />
       </IconButton>
     </div>

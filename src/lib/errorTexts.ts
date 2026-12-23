@@ -10,93 +10,93 @@ export interface ErrorText {
 
 const TEXTS: Record<ErrorCode, ErrorText> = {
   not_connected: {
-    title: 'OpenRouter ei ole yhdistetty',
-    help: 'Yhdistä oma OpenRouter-tilisi, niin voit keskustella tekoälymallien kanssa.',
+    title: 'OpenRouter isn’t connected',
+    help: 'Connect your own OpenRouter account to chat with AI models.',
     actions: ['connect'],
   },
   session_expired: {
-    title: 'Kirjautuminen on vanhentunut',
-    help: 'OpenRouter ei enää hyväksy yhteyttä. Yhdistä tilisi uudelleen, niin voit jatkaa samasta kohdasta.',
+    title: 'Your sign-in has expired',
+    help: 'OpenRouter no longer accepts this connection. Connect your account again to pick up where you left off.',
     actions: ['connect'],
   },
   invalid_key: {
-    title: 'API-avain ei kelpaa',
-    help: 'Avain on kirjoitettu väärin, poistettu tai vanhentunut. Tarkista avain OpenRouterista ja yhdistä uudelleen.',
+    title: 'This API key doesn’t work',
+    help: 'The key was mistyped, deleted or has expired. Check it in OpenRouter and connect again.',
     actions: ['connect', 'keys'],
   },
   no_credits: {
-    title: 'OpenRouter-tilisi saldo ei riitä',
-    help: 'Lisää saldoa OpenRouterissa tai valitse ilmainen malli. Lisäyksen jälkeen voit yrittää uudelleen.',
+    title: 'Not enough OpenRouter credits',
+    help: 'Add credits in OpenRouter or choose a free model. Once you’ve added credits, try again.',
     actions: ['credits', 'retry'],
   },
   key_limit: {
-    title: 'Avaimen kuluraja on täynnä',
-    help: 'Yhteydelle asetettu kuluraja on käytetty. Nosta rajaa OpenRouterin avainasetuksissa tai odota, että raja nollautuu.',
+    title: 'This key has reached its spending limit',
+    help: 'Raise the limit in your OpenRouter key settings or wait for it to reset.',
     actions: ['keys', 'retry'],
   },
   budget_busy: {
-    title: 'Saldosi on hetken varattu muille vastauksille',
-    help: 'OpenRouter varaa saldoa käynnissä oleville pyynnöille. Odota hetki ja yritä uudelleen tai lisää saldoa.',
+    title: 'Your credits are briefly reserved for other answers',
+    help: 'OpenRouter reserves credits for requests in progress. Wait a moment and try again, or add credits.',
     actions: ['retry', 'credits'],
   },
   too_expensive: {
-    title: 'Pyyntö on liian kallis saldoosi nähden',
-    help: 'Valitse edullisempi malli, lyhennä viestiä tai lisää saldoa.',
+    title: 'This request costs more than your balance allows',
+    help: 'Choose a cheaper model, shorten your message or add credits.',
     actions: ['pickModel', 'credits'],
   },
   model_unavailable: {
-    title: 'Malli ei ole juuri nyt saatavilla',
-    help: 'Yritä hetken päästä uudelleen tai vaihda toiseen malliin.',
+    title: 'This model isn’t available right now',
+    help: 'Try again in a moment or switch to another model.',
     actions: ['retry', 'pickModel'],
   },
   rate_limited: {
-    title: 'Liian monta pyyntöä lyhyessä ajassa',
-    help: 'Odota hetki ja yritä uudelleen, tai vaihda toiseen malliin.',
+    title: 'Too many requests in a short time',
+    help: 'Wait a moment and try again, or switch to another model.',
     actions: ['retry', 'pickModel'],
   },
   too_long: {
-    title: 'Keskustelu on mallille liian pitkä',
-    help: 'Aloita uusi keskustelu, lyhennä viestiä tai valitse malli, joka lukee pidempiä tekstejä.',
+    title: 'This chat is too long for the model',
+    help: 'Start a new chat, shorten your message or choose a model that can read longer texts.',
     actions: ['pickModel'],
   },
   blocked: {
-    title: 'Malli ei vastaa tähän viestiin',
-    help: 'Palveluntarjoajan sisältösäännöt estivät vastauksen. Muotoile viesti toisin tai kokeile toista mallia.',
+    title: 'The model won’t answer this message',
+    help: 'The provider’s content rules blocked the answer. Rephrase your message or try another model.',
     actions: ['pickModel'],
   },
   forbidden: {
-    title: 'Tililläsi ei ole oikeutta tähän malliin',
-    help: 'OpenRouter-tilisi asetukset tai mallin käyttöehdot estävät pyynnön. Valitse toinen malli tai tarkista tilisi asetukset.',
+    title: 'Your account can’t use this model',
+    help: 'Your OpenRouter settings or the model’s terms block the request. Choose another model or check your account settings.',
     actions: ['pickModel', 'keys'],
   },
   timeout: {
-    title: 'Malli ei vastannut ajoissa',
-    help: 'Palvelu voi olla ruuhkainen. Yritä uudelleen tai vaihda nopeampaan malliin.',
+    title: 'The model took too long to answer',
+    help: 'The service may be busy. Try again or switch to a faster model.',
     actions: ['retry', 'pickModel'],
   },
   network: {
-    title: 'Yhteys katkesi',
-    help: 'Tarkista verkkoyhteytesi ja yritä uudelleen.',
+    title: 'Connection lost',
+    help: 'Check your internet connection and try again.',
     actions: ['retry'],
   },
   interrupted: {
-    title: 'Vastaus jäi kesken',
-    help: 'Yhteys malliin katkesi ennen kuin vastaus oli valmis. Yritä uudelleen, niin malli vastaa alusta.',
+    title: 'The answer was cut off',
+    help: 'The connection to the model dropped before the answer was finished. Try again and the model will start over.',
     actions: ['retry'],
   },
   empty: {
-    title: 'Malli palautti tyhjän vastauksen',
-    help: 'Näin voi käydä, kun malli on ruuhkainen. Yritä uudelleen tai vaihda mallia.',
+    title: 'The model returned an empty answer',
+    help: 'This can happen when the model is busy. Try again or switch models.',
     actions: ['retry', 'pickModel'],
   },
   bad_request: {
-    title: 'Malli ei pystynyt käsittelemään viestiä',
-    help: 'Kokeile muotoilla viesti toisin tai vaihda mallia.',
+    title: 'The model couldn’t process your message',
+    help: 'Try rephrasing it or switch models.',
     actions: ['retry', 'pickModel'],
   },
   server: {
-    title: 'Palvelussa on tilapäinen häiriö',
-    help: 'Vika ei ole sinun laitteessasi. Yritä hetken päästä uudelleen.',
+    title: 'There’s a temporary problem with the service',
+    help: 'It’s not your device. Try again in a moment.',
     actions: ['retry'],
   },
 };
@@ -104,20 +104,20 @@ const TEXTS: Record<ErrorCode, ErrorText> = {
 export function describeError(error: ApiError): ErrorText {
   const text = TEXTS[error.code] ?? TEXTS.server;
   if (error.code === 'network' && typeof navigator !== 'undefined' && !navigator.onLine) {
-    return { ...text, title: 'Laitteesi ei ole verkossa', help: 'Yhdistä internetiin ja yritä uudelleen.' };
+    return { ...text, title: 'You’re offline', help: 'Connect to the internet and try again.' };
   }
   if (error.retryAfter && error.retryAfter <= 600) {
-    return { ...text, help: `${text.help} Odotusaika on noin ${Math.ceil(error.retryAfter)} sekuntia.` };
+    return { ...text, help: `${text.help} The wait is about ${Math.ceil(error.retryAfter)} seconds.` };
   }
   return text;
 }
 
 export const ACTION_LABELS: Record<ErrorAction, string> = {
-  connect: 'Yhdistä OpenRouter',
-  credits: 'Lisää saldoa',
-  keys: 'Avaa avainasetukset',
-  pickModel: 'Vaihda mallia',
-  retry: 'Yritä uudelleen',
+  connect: 'Connect OpenRouter',
+  credits: 'Add credits',
+  keys: 'Open key settings',
+  pickModel: 'Change model',
+  retry: 'Try again',
 };
 
 export const ACTION_LINKS: Partial<Record<ErrorAction, string>> = {

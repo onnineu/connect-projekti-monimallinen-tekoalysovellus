@@ -46,7 +46,7 @@ export function Dialog({
           <h2 id={titleId} className="text-[17px] font-semibold">
             {title}
           </h2>
-          <IconButton label="Sulje" onClick={onClose}>
+          <IconButton label="Close" onClick={onClose}>
             <X size={18} />
           </IconButton>
         </header>

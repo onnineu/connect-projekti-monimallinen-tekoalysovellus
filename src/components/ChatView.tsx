@@ -26,7 +26,7 @@ export function ChatView() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {several && (
-        <div role="group" aria-label="Avoimet chatit" className="flex shrink-0 gap-1 overflow-x-auto border-b border-line px-2 py-1.5 md:hidden">
+        <div role="group" aria-label="Open chats" className="flex shrink-0 gap-1 overflow-x-auto border-b border-line px-2 py-1.5 md:hidden">
           {open.map((id) => (
             <button
               key={id}
@@ -78,8 +78,8 @@ function ChatPanel({ chat, several, active }: { chat: Chat; several: boolean; ac
             onPick={(model) => setModel(chat.id, model)}
             className="flex-1 justify-start"
           />
-          <Menu label={`Toiminnot: ${chat.title}`} items={chatActions(chat.id)} />
-          <IconButton label="Sulje paneeli. Keskustelu säilyy." onClick={() => closePanel(chat.id)}>
+          <Menu label={`Actions: ${chat.title}`} items={chatActions(chat.id)} />
+          <IconButton label="Close panel. The chat is kept." onClick={() => closePanel(chat.id)}>
             <X size={17} />
           </IconButton>
         </div>
@@ -89,7 +89,7 @@ function ChatPanel({ chat, several, active }: { chat: Chat; several: boolean; ac
         {chat.messages.length === 0 ? (
           <EmptyChat model={chat.model} compact={several} />
         ) : (
-          <div role="log" aria-label="Viestit" className={`space-y-6 px-4 py-6 sm:px-5 ${width}`}>
+          <div role="log" aria-label="Messages" className={`space-y-6 px-4 py-6 sm:px-5 ${width}`}>
             {chat.messages.map((message, index) => {
               const last = index === chat.messages.length - 1;
               return message.role === 'user' ? (
@@ -115,8 +115,8 @@ function ChatPanel({ chat, several, active }: { chat: Chat; several: boolean; ac
           <button
             type="button"
             onClick={toEnd}
-            aria-label="Siirry uusimpaan viestiin"
-            title="Siirry uusimpaan viestiin"
+            aria-label="Go to the latest message"
+            title="Go to the latest message"
             className="absolute -top-11 left-1/2 inline-flex size-9 -translate-x-1/2 items-center justify-center rounded-full border border-line bg-surface shadow-float hover:bg-raised"
           >
             <ArrowDown size={17} />
@@ -131,7 +131,7 @@ function ChatPanel({ chat, several, active }: { chat: Chat; several: boolean; ac
           }}
           onStop={() => stop(chat.id)}
           streaming={streaming}
-          placeholder="Kirjoita viesti"
+          placeholder="Type a message"
         />
       </div>
     </section>
@@ -177,7 +177,7 @@ function EmptyChat({ model, compact }: { model: string; compact: boolean }) {
       <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
         <ModelMark model={model} size={26} />
         <p className="text-lg font-semibold">{modelName(models, model)}</p>
-        <p className="max-w-60 text-sm text-soft">Tällä chatilla on oma malli ja oma historia.</p>
+        <p className="max-w-60 text-sm text-soft">This chat has its own model and its own history.</p>
       </div>
     );
   }
@@ -186,26 +186,26 @@ function EmptyChat({ model, compact }: { model: string; compact: boolean }) {
     <div className="mx-auto flex min-h-full max-w-xl flex-col justify-center px-6 py-10">
       {/* Leveällä näytöllä nimi on jo sivupalkissa. */}
       <Wordmark className="mb-6 lg:hidden" />
-      <h1 className="text-[28px] leading-tight font-bold tracking-tight text-balance sm:text-4xl">Mitä haluat kysyä?</h1>
+      <h1 className="text-[28px] leading-tight font-bold tracking-tight text-balance sm:text-4xl">What do you want to ask?</h1>
       <p className="mt-3 text-soft sm:text-base">
-        Kirjoita viesti alle. Voit vaihtaa mallia yläreunasta milloin tahansa ja jatkaa samaa keskustelua.
+        Type a message below. You can switch models at the top at any time and keep the same chat going.
       </p>
       <div className="mt-7 divide-y divide-line border-y border-line">
         {needsAccount && (
           <StartRow
-            title={phase === 'expired' ? 'Yhdistä OpenRouter uudelleen' : 'Yhdistä OpenRouter'}
-            help="Tarvitset oman tilin, jolla mallien käyttö maksetaan."
+            title={phase === 'expired' ? 'Reconnect OpenRouter' : 'Connect OpenRouter'}
+            help="You need your own account to pay for using the models."
             onClick={() => useUi.getState().setConnect(true)}
           />
         )}
         <StartRow
-          title="Avaa Claude, GPT ja Gemini rinnakkain"
-          help="Kolme erillistä chattia vierekkäin. Voit kysyä jokaiselta eri asiaa."
+          title="Open Claude, GPT and Gemini side by side"
+          help="Three separate chats next to each other. Ask each one something different."
           onClick={() => void useChats.getState().openTrio()}
         />
         <StartRow
-          title="Vertaa malleja samalla kysymyksellä"
-          help="Kysy kerran, lue vastaukset vierekkäin ja yhdistä parhaat."
+          title="Compare models with the same question"
+          help="Ask once, read the answers side by side and combine the best."
           onClick={() => useUi.getState().setView('compare')}
         />
       </div>

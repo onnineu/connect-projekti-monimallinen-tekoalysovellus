@@ -1,6 +1,6 @@
 # Connect AI
 
-Claude, GPT ja Gemini samassa sovelluksessa. Keskustele mallien kanssa rinnakkain, vertaa vastauksia ja yhdistä ne yhdeksi. Jokainen käyttäjä yhdistää oman OpenRouter-tilinsä ja maksaa vain omasta käytöstään.
+Claude, GPT ja Gemini samassa sovelluksessa. Käyttöliittymä on englanniksi, ja malleille voi kirjoittaa millä tahansa kielellä. Keskustele mallien kanssa rinnakkain, vertaa vastauksia ja yhdistä ne yhdeksi. Jokainen käyttäjä yhdistää oman OpenRouter-tilinsä ja maksaa vain omasta käytöstään.
 
 ![Yhdistetty vastaus ja kolmen mallin vertailu](docs/yhdistetty-1440.png)
 
@@ -31,9 +31,9 @@ Asetukset ovat valmiina tiedostossa `netlify.toml`. Lisää projektille ympäris
 
 ## OpenRouterin yhdistäminen
 
-**Kirjautumalla (suositus).** Paina *Yhdistä OpenRouter*, kirjaudu OpenRouterin sivulla ja hyväksy lupa. Samalla voit asettaa kulurajan ja voimassaolon. Oletus on 90 päivää.
+**Kirjautumalla (suositus).** Paina *Connect OpenRouter*, kirjaudu OpenRouterin sivulla ja hyväksy lupa. Samalla voit asettaa kulurajan ja voimassaolon. Oletus on 90 päivää.
 
-**Omalla API-avaimella.** Luo avain osoitteessa <https://openrouter.ai/settings/keys>, paina *Yhdistä omalla API-avaimella* ja liitä avain.
+**Omalla API-avaimella.** Luo avain osoitteessa <https://openrouter.ai/settings/keys>, paina *Use your own API key* ja liitä avain.
 
 Tilin voi irrottaa yläkulman tilavalikosta. Avain jää silti OpenRouteriin, kunnes poistat sen siellä. Valikossa on suora linkki.
 
@@ -71,8 +71,8 @@ Selaintesteissä mallilista on oikea, mutta kirjautuminen ja vastaukset tulevat 
 ## Tunnetut rajoitukset
 
 - **Pysäytys ja hinta:** pysäytys katkaisee laskutuksen OpenAI:lla ja Anthropicilla, mutta [ei Googlella](https://openrouter.ai/docs/api/reference/streaming). Pysäytetty Gemini-vastaus voi maksaa täyden hinnan.
-- **Puheentunnistus** riippuu selaimesta. Osa selaimista lähettää äänen omaan verkkopalveluunsa.
-- **Ääneen lukeminen** vaatii, että laitteessa tai selaimessa on suomenkielinen ääni.
+- **Puheentunnistus** käyttää selaimen kieltä ja riippuu selaimesta. Osa selaimista lähettää äänen omaan verkkopalveluunsa.
+- **Ääneen lukeminen** valitsee äänen vastauksen kielen mukaan. Laitteessa tai selaimessa on oltava ääni sille kielelle. Kieli arvataan kirjaimista, englannin yleisistä sanoista ja selaimen kielistä, joten se voi joskus mennä väärin.
 - **Saldo** näkyy vain, jos OpenRouter antaa sen kyseiselle avaimelle.
 - Keskustelut eivät siirry laitteiden välillä.
 - **Netlifyn oma skripti:** ilmaistaso lisää sivulle skriptin, jonka sivun suojausasetus (CSP) estää osittain. Siksi selaimen konsolissa näkyy yksi virhe. Se ei vaikuta sovelluksen toimintaan.

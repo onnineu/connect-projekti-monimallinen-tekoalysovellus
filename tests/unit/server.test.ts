@@ -44,7 +44,7 @@ describe('kirjautuminen', () => {
     vi.stubGlobal('fetch', fetchMock);
     const cookie = asCookie(cookiesOf(await call('/api/auth/login'))[0]);
     const response = await call('/api/auth/callback?code=abc&state=vaara', { headers: { cookie } });
-    expect(response.headers.get('location')).toBe(`${ORIGIN}/?yhdistys=virhe`);
+    expect(response.headers.get('location')).toBe(`${ORIGIN}/?connection=error`);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -86,7 +86,7 @@ describe('chat', () => {
     expect(response.headers.get('content-type')).toContain('text/event-stream');
     answer(new Response('data: valmis\n\n'));
     const text = await response.text();
-    expect(text).toContain(': odotetaan mallia');
+    expect(text).toContain(': waiting for the model');
     expect(text).toContain('data: valmis');
     expect(signal.aborted).toBe(false); // Vaihto odotuksesta vastaukseen ei saa katkaista pyyntöä.
   });

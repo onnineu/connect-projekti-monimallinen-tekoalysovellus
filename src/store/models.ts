@@ -16,6 +16,8 @@ interface ModelsState {
 }
 
 const MAX_AGE_MS = 60 * 60 * 1000;
+/** Vaihda, kun mallien tallennusmuoto tai sovelluksen antamat nimet muuttuvat. */
+const CACHE_KEY = 'models-en';
 
 /** Käynnissä oleva haku, jotta samaa listaa ei haeta kahdesti yhtä aikaa. */
 let pending: Promise<boolean> | null = null;
@@ -28,7 +30,7 @@ export const useModels = create<ModelsState>()((set, get) => ({
 
   init: async () => {
     const cached = await db()
-      .then((database) => database.get('cache', 'models'))
+      .then((database) => database.get('cache', CACHE_KEY))
       .catch(() => undefined);
     if (cached) set({ models: cached.models, fetchedAt: cached.fetchedAt });
     if (!cached || Date.now() - cached.fetchedAt > MAX_AGE_MS) await get().refresh();
@@ -52,7 +54,7 @@ async function load(set: (state: Partial<ModelsState>) => void): Promise<boolean
     const fetchedAt = Date.now();
     set({ models, fetchedAt, loading: false });
     void db()
-      .then((database) => database.put('cache', { models, fetchedAt }, 'models'))
+      .then((database) => database.put('cache', { models, fetchedAt }, CACHE_KEY))
       .catch(() => {});
     return true;
   } catch {

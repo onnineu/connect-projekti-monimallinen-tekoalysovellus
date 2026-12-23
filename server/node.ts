@@ -12,7 +12,7 @@ const production = process.env.NODE_ENV === 'production';
 let appSecret = process.env.APP_SECRET ?? '';
 if (!appSecret && !production) {
   appSecret = randomToken();
-  console.warn('APP_SECRET puuttuu: käytetään väliaikaista. Yhdistetty tili irtoaa, kun palvelin käynnistyy uudelleen.');
+  console.warn('APP_SECRET is missing: using a temporary one. Connected accounts are disconnected when the server restarts.');
 }
 
 const server = new Hono();
@@ -48,4 +48,4 @@ function endQuietly(response: Response): Response {
   return new Response(body, response);
 }
 
-serve({ fetch: async (request) => endQuietly(await server.fetch(request)), port }, () => console.log(`Connect AI -palvelin: http://localhost:${port}`));
+serve({ fetch: async (request) => endQuietly(await server.fetch(request)), port }, () => console.log(`Connect AI server: http://localhost:${port}`));

@@ -37,7 +37,7 @@ try {
   const worker = async () => {
     for (let next = queue.shift(); next; next = queue.shift()) {
       const [name, { run, ...options }] = next;
-      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'fi-FI', ...options });
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-US', ...options });
       context.setDefaultTimeout(8000);
       const page = await context.newPage();
       const problems = [];

@@ -16,7 +16,7 @@ function CodeBlock({ children }: ComponentProps<'pre'>) {
           className="flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-soft hover:bg-raised hover:text-ink"
         >
           {copied ? <Check size={13} /> : <Copy size={13} />}
-          {copied ? 'Kopioitu' : 'Kopioi koodi'}
+          {copied ? 'Copied' : 'Copy code'}
         </button>
       </div>
       <pre ref={block} tabIndex={0}>
@@ -35,7 +35,7 @@ const components: Components = {
   // Vastaus ei saa ladata kuvia ulkoa ilman käyttäjän lupaa: kuva näytetään linkkinä.
   img: ({ src, alt }) => (
     <a href={typeof src === 'string' ? src : undefined} target="_blank" rel="noopener noreferrer">
-      {alt || 'Avaa kuva'}
+      {alt || 'Open image'}
     </a>
   ),
   pre: CodeBlock,

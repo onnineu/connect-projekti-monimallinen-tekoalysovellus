@@ -10,10 +10,10 @@ export function TopBar() {
   const view = useUi((s) => s.view);
   return (
     <header className="flex h-14 shrink-0 items-center gap-1.5 border-b border-line px-2 sm:px-3">
-      <IconButton label="Avaa valikko" className="lg:hidden" onClick={() => useUi.getState().setSidebar(true)}>
+      <IconButton label="Open menu" className="lg:hidden" onClick={() => useUi.getState().setSidebar(true)}>
         <MenuIcon size={20} />
       </IconButton>
-      {view === 'chat' ? <ChatControls /> : <h1 className="flex-1 px-2 font-semibold">Mallien vertailu</h1>}
+      {view === 'chat' ? <ChatControls /> : <h1 className="flex-1 px-2 font-semibold">Compare models</h1>}
       <ConnectionButton />
     </header>
   );
@@ -31,23 +31,23 @@ function ChatControls() {
             model={active.model}
             disabled={isStreaming(active)}
             onPick={(model) => setModel(active.id, model)}
-            label="Vaihda aktiivisen chatin mallia"
+            label="Change the active chat’s model"
             className={panelCount > 1 ? 'md:hidden' : ''}
           />
         )}
         {/* Rinnakkain jokaisella chatilla on oma mallivalinta otsikossaan. */}
-        {panelCount > 1 && <h1 className="px-2 font-semibold max-md:hidden">{panelCount} chattia rinnakkain</h1>}
+        {panelCount > 1 && <h1 className="px-2 font-semibold max-md:hidden">{panelCount} chats side by side</h1>}
       </div>
       <button
         type="button"
         disabled={panelCount >= MAX_PANELS}
-        title={panelCount >= MAX_PANELS ? `Enintään ${MAX_PANELS} chattia voi olla auki rinnakkain` : 'Avaa toinen chat nykyisen rinnalle'}
-        aria-label="Avaa chat rinnalle"
+        title={panelCount >= MAX_PANELS ? `You can have up to ${MAX_PANELS} chats open side by side` : 'Open another chat next to this one'}
+        aria-label="Open side by side"
         onClick={() => create({ beside: true })}
         className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg px-2.5 text-sm font-medium text-soft transition-colors hover:bg-raised hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
       >
         <Columns2 size={17} aria-hidden="true" />
-        <span className="max-sm:hidden">Avaa rinnalle</span>
+        <span className="max-sm:hidden">Open side by side</span>
       </button>
     </>
   );
@@ -65,11 +65,11 @@ function ConnectionButton() {
       <button
         type="button"
         onClick={open}
-        aria-label={`OpenRouter yhdistetty${money ? `, saldo ${money}` : ''}. Avaa tilin tiedot`}
+        aria-label={`OpenRouter connected${money ? `, balance ${money}` : ''}. Open account details`}
         className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg px-2.5 text-sm font-medium transition-colors hover:bg-raised"
       >
         <span className="size-2 rounded-full bg-ok" aria-hidden="true" />
-        <span className="max-sm:hidden">Yhdistetty</span>
+        <span className="max-sm:hidden">Connected</span>
         {money && <span className="text-soft tabular-nums max-sm:text-[13px]">{money}</span>}
       </button>
     );
@@ -83,7 +83,7 @@ function ConnectionButton() {
         className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg px-2.5 text-sm font-medium text-danger hover:bg-raised"
       >
         <TriangleAlert size={16} aria-hidden="true" />
-        Ei yhteyttä<span className="max-sm:hidden">, yritä uudelleen</span>
+        Offline<span className="max-sm:hidden">, try again</span>
       </button>
     );
   }
@@ -95,7 +95,7 @@ function ConnectionButton() {
       className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg bg-accent-fill px-3 text-sm font-medium text-white transition-[filter] hover:brightness-110"
     >
       <Link2 size={16} aria-hidden="true" />
-      {phase === 'expired' ? 'Yhdistä uudelleen' : <span>Yhdistä<span className="max-sm:hidden"> OpenRouter</span></span>}
+      {phase === 'expired' ? 'Reconnect' : <span>Connect<span className="max-sm:hidden"> OpenRouter</span></span>}
     </button>
   );
 }

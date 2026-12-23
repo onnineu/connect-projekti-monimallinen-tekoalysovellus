@@ -1,6 +1,6 @@
 const PHONE = { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
 
-const composer = (scope) => scope.getByRole('textbox', { name: 'Kirjoita viesti' });
+const composer = (scope) => scope.getByRole('textbox', { name: 'Type a message' });
 const button = (scope, name, exact = true) => scope.getByRole('button', { name, exact });
 const sees = (locator, timeout = 8000) => locator.first().waitFor({ state: 'visible', timeout }).then(() => true, () => false);
 const gone = (locator, timeout = 5000) => locator.first().waitFor({ state: 'hidden', timeout }).then(() => true, () => false);
@@ -8,16 +8,16 @@ const gone = (locator, timeout = 5000) => locator.first().waitFor({ state: 'hidd
 /** Yhdistää tilin painikkeista kuten käyttäjä. */
 async function connect(page, base) {
   await page.goto(base);
-  await page.getByRole('button', { name: /^Yhdistä( OpenRouter)?$/ }).first().click();
-  await page.getByRole('link', { name: 'Yhdistä OpenRouter' }).click();
+  await page.getByRole('button', { name: /^Connect( OpenRouter)?$/ }).first().click();
+  await page.getByRole('link', { name: 'Connect OpenRouter' }).click();
   await page.click('#ok');
-  await page.getByText('OpenRouter on yhdistetty').waitFor();
+  await page.getByText('OpenRouter is connected').waitFor();
 }
 async function ask(scope, text) {
   await composer(scope).fill(text);
-  await button(scope, 'Lähetä viesti').click();
+  await button(scope, 'Send message').click();
 }
-const settled = (scope) => button(scope, 'Kuuntele').last().waitFor();
+const settled = (scope) => button(scope, 'Listen').last().waitFor();
 const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 const findRequest = (mock, text) => mock.requests.find((r) => r.messages.at(-1).content.includes(text));
 
@@ -42,99 +42,112 @@ export const scenarios = {
         return dump.join('');
       });
       check('Avain ei ole selaimen muistissa eikä sivulla', !stored.includes('sk-or-v1'));
-      await page.getByRole('button', { name: /OpenRouter yhdistetty/ }).click();
-      check('Tilin tiedot näkyvät', (await sees(page.getByText('OpenRouter-kirjautumisella'))) && (await sees(page.getByText('8,50 $').last())));
-      await button(page, 'Irrota tili').click();
-      check('Tilin irrottaminen toimii', await sees(page.getByText('Tili on irrotettu tästä sovelluksesta')));
+      await page.getByRole('button', { name: /OpenRouter connected/ }).click();
+      check('Tilin tiedot näkyvät', (await sees(page.getByText('OpenRouter sign-in'))) && (await sees(page.getByText('$8.50').last())));
+      await button(page, 'Disconnect account').click();
+      check('Tilin irrottaminen toimii', await sees(page.getByText('Account disconnected from this app')));
       check('Eväste poistuu', !(await context.cookies()).some((c) => c.name === 'connect_session'));
       await page.goto(`${base}/api/auth/login`);
       await page.click('#no');
-      check('Luvan kieltäminen kerrotaan', await sees(page.getByText('Yhdistäminen peruttiin')));
+      check('Luvan kieltäminen kerrotaan', await sees(page.getByText('Connection canceled')));
       await page.goto(`${base}/api/auth/callback?code=x&state=y`);
-      check('Vanha paluuosoite ei kelpaa', await sees(page.getByText('Kirjautuminen vanheni')));
+      check('Vanha paluuosoite ei kelpaa', await sees(page.getByText('Sign-in timed out')));
     },
   },
 
   'Oma API-avain': {
     async run({ page, check, base }) {
       await page.goto(base);
-      await button(page.locator('header'), 'Yhdistä OpenRouter').click();
-      await button(page, 'Yhdistä omalla API-avaimella').click();
-      const field = page.getByLabel('OpenRouter API-avain');
+      await button(page.locator('header'), 'Connect OpenRouter').click();
+      await button(page, 'Use your own API key').click();
+      const field = page.getByLabel('OpenRouter API key');
       check('Avainkenttä peittää merkit', (await field.getAttribute('type')) === 'password');
       await field.fill('sk-or-v1-vaaraavain999');
-      await button(page, 'Yhdistä avaimella').click();
-      check('Väärä avain hylätään selkeästi', await sees(page.getByText('API-avain ei kelpaa')));
+      await button(page, 'Connect with key').click();
+      check('Väärä avain hylätään selkeästi', await sees(page.getByText('This API key doesn’t work')));
       await field.fill('sk-or-v1-testiavain1234');
-      await button(page, 'Yhdistä avaimella').click();
-      check('Oikea avain yhdistyy', await sees(page.getByText('API-avain on yhdistetty')));
-      await page.getByRole('button', { name: /OpenRouter yhdistetty/ }).click();
-      check('Tapa erottuu kirjautumisesta', await sees(page.getByText('Omalla API-avaimella')));
-      check('Avaimesta näkyy vain loppu', (await sees(page.getByText('päättyy 1234'))) && !(await page.content()).includes('testiavain1234'));
+      await button(page, 'Connect with key').click();
+      check('Oikea avain yhdistyy', await sees(page.getByText('API key connected')));
+      await page.getByRole('button', { name: /OpenRouter connected/ }).click();
+      check('Tapa erottuu kirjautumisesta', await sees(page.getByText('Your own API key')));
+      check('Avaimesta näkyy vain loppu', (await sees(page.getByText('ends in 1234'))) && !(await page.content()).includes('testiavain1234'));
     },
   },
 
   'Chat, striimaus ja paikallinen tallennus': {
     async run({ page, mock, check, base }) {
       await page.goto(base);
-      await ask(page, 'Mikä on Suomen pääkaupunki?');
-      check('Ilman tiliä avautuu yhdistäminen', await sees(page.getByRole('dialog', { name: 'Yhdistä OpenRouter' })));
-      await page.getByRole('link', { name: 'Yhdistä OpenRouter' }).click();
+      await ask(page, 'What is the capital of Finland?');
+      check('Ilman tiliä avautuu yhdistäminen', await sees(page.getByRole('dialog', { name: 'Connect OpenRouter' })));
+      await page.getByRole('link', { name: 'Connect OpenRouter' }).click();
       await page.click('#ok');
-      check('Kirjoitettu viesti säilyy kirjautumisen yli', (await composer(page).inputValue()) === 'Mikä on Suomen pääkaupunki?');
-      await button(page, 'Lähetä viesti').click();
+      check('Kirjoitettu viesti säilyy kirjautumisen yli', (await composer(page).inputValue()) === 'What is the capital of Finland?');
+      await button(page, 'Send message').click();
       const answer = page.getByRole('article').last();
       await answer.locator('.answer').waitFor();
       const early = (await answer.locator('.answer').innerText()).length;
-      check('Pysäytyspainike näkyy vastauksen aikana', await sees(button(page, 'Pysäytä vastaus')));
+      check('Pysäytyspainike näkyy vastauksen aikana', await sees(button(page, 'Stop answer')));
       await settled(page);
       check('Vastaus kasvaa reaaliajassa', early > 0 && (await answer.locator('.answer').innerText()).length > early);
-      check('Automaattisen valinnan toteutunut malli näkyy', (await sees(answer.getByText('Claude Haiku 5.5', { exact: true }))) && (await sees(answer.getByText('automaattisesti valittu'))));
-      check('Aika ja hinta näkyvät', /\d,\d s · 0,0012 \$/.test(await answer.innerText()));
-      await ask(page, 'Entä Ruotsin?');
+      check('Automaattisen valinnan toteutunut malli näkyy', (await sees(answer.getByText('Claude Haiku 5.5', { exact: true }))) && (await sees(answer.getByText('chosen automatically'))));
+      check('Aika ja hinta näkyvät', /\d\.\d s · \$0\.0012/.test(await answer.innerText()));
+      await ask(page, 'What about Sweden?');
       await page.getByRole('article').nth(1).waitFor();
       await settled(page.getByRole('article').nth(1));
-      check('Historia lähtee mukana', findRequest(mock, 'Entä Ruotsin?').messages.length === 3);
+      check('Historia lähtee mukana', findRequest(mock, 'What about Sweden?').messages.length === 3);
       await page.waitForTimeout(500);
       await page.reload();
       check('Keskustelu säilyy uudelleenlatauksessa', (await sees(page.getByRole('article').nth(1))) && (await page.getByRole('article').count()) === 2);
 
-      const list = page.getByRole('list', { name: 'Keskustelut' });
-      check('Nimi tulee ensimmäisestä viestistä', await sees(list.getByText('Mikä on Suomen pääkaupunki?')));
+      const list = page.getByRole('list', { name: 'Chats' });
+      check('Nimi tulee ensimmäisestä viestistä', await sees(list.getByText('What is the capital of Finland?')));
       await list.getByRole('listitem').first().hover();
-      await list.getByRole('button', { name: /^Toiminnot/ }).first().click();
-      await button(page, 'Nimeä uudelleen').click();
-      await page.getByLabel('Nimi', { exact: true }).fill('Pääkaupungit');
-      await button(page, 'Tallenna nimi').click();
-      check('Nimeäminen toimii', await sees(list.getByText('Pääkaupungit')));
+      await list.getByRole('button', { name: /^Actions/ }).first().click();
+      await button(page, 'Rename').click();
+      await page.getByLabel('Name', { exact: true }).fill('Capitals');
+      await button(page, 'Save name').click();
+      check('Nimeäminen toimii', await sees(list.getByText('Capitals')));
 
-      await button(page, 'Uusi keskustelu').first().click();
-      check('Uusi keskustelu avautuu tyhjänä', await sees(page.getByText('Mitä haluat kysyä?')));
-      await list.getByText('Pääkaupungit').click();
+      await button(page, 'New chat').first().click();
+      check('Uusi keskustelu avautuu tyhjänä', await sees(page.getByText('What do you want to ask?')));
+      await list.getByText('Capitals').click();
       check('Vanha keskustelu avautuu', (await sees(page.getByRole('article').nth(1))));
-      await list.getByRole('button', { name: 'Toiminnot: Pääkaupungit' }).click();
-      await button(page, 'Poista').click();
-      await button(page, 'Poista keskustelu').click();
-      check('Yksittäinen poisto toimii', await gone(list.getByText('Pääkaupungit')));
+      await list.getByRole('button', { name: 'Actions: Capitals' }).click();
+      await button(page, 'Delete').click();
+      await button(page, 'Delete chat').click();
+      check('Yksittäinen poisto toimii', await gone(list.getByText('Capitals')));
 
-      await ask(page, 'Toinen aihe');
+      await ask(page, 'Another topic');
       await settled(page);
-      await button(page, 'Poista kaikki keskustelut').click();
-      await button(page, 'Poista kaikki').click();
-      await gone(list.getByText('Toinen aihe'));
+      await button(page, 'Delete all chats').click();
+      await button(page, 'Delete all').click();
+      await gone(list.getByText('Another topic'));
       await page.waitForTimeout(500);
       await page.reload();
-      await page.getByText('Mitä haluat kysyä?').waitFor();
-      check('Kaikkien poisto säilyy latauksen jälkeen', (await list.getByText('Toinen aihe').count()) === 0);
+      await page.getByText('What do you want to ask?').waitFor();
+      check('Kaikkien poisto säilyy latauksen jälkeen', (await list.getByText('Another topic').count()) === 0);
+
+      // Ennen käännöstä tallennettu tyhjä keskustelu ja oikea keskustelu
+      await page.evaluate(async () => {
+        const db = await new Promise((r) => { const q = indexedDB.open('connect'); q.onsuccess = () => r(q.result); });
+        const store = db.transaction('chats', 'readwrite').objectStore('chats');
+        const all = await new Promise((r) => { const q = store.getAll(); q.onsuccess = () => r(q.result); });
+        for (const chat of all) store.put({ ...chat, title: 'Uusi keskustelu' });
+        store.put({ ...all[0], id: 'vanha', title: 'Vanha aihe', messages: [{ id: 'm1', role: 'user', content: 'Moi', createdAt: 1 }] });
+        await new Promise((r) => (store.transaction.oncomplete = r));
+        db.close();
+      });
+      await page.reload();
+      check('Suomenkielisen version keskustelut säilyvät', (await sees(list.getByText('Vanha aihe'))) && (await sees(list.getByText('New chat'))) && (await list.getByText('Uusi keskustelu').count()) === 0);
     },
   },
 
   'Mallivalikko': {
     async run({ page, check, base, shot }) {
       await page.goto(base);
-      const trigger = page.locator('header').getByRole('button', { name: /Vaihda aktiivisen chatin mallia/ });
+      const trigger = page.locator('header').getByRole('button', { name: /Change the active chat’s model/ });
       await trigger.click();
-      const dialog = page.getByRole('dialog', { name: 'Valitse malli' });
+      const dialog = page.getByRole('dialog', { name: 'Choose a model' });
       check('Automaattinen valinta käyttää tunnistetta openrouter/auto', await sees(dialog.getByText('openrouter/auto', { exact: true })));
       const rows = dialog.locator('button[aria-pressed]:has(.font-mono)');
       const counts = {};
@@ -146,14 +159,14 @@ export const scenarios = {
       check(`Oikeat mallit OpenRouterista: ${JSON.stringify(counts)}`, Object.values(counts).every((n) => n > 5));
       check('Eräajomalleja ei näytetä', !(await dialog.innerText()).includes(':batch'));
       await button(dialog, 'Claude').click();
-      check('Hinta ja muisti näkyvät', /\d,\d\d \$ \/ \d+,\d\d \$/.test(await rows.first().innerText()) && (await rows.first().innerText()).includes('Muisti'));
+      check('Hinta ja muisti näkyvät', /\$\d\.\d\d \/ \$\d+\.\d\d/.test(await rows.first().innerText()) && (await rows.first().innerText()).includes('Memory'));
       await shot('mallivalikko-1440');
-      await dialog.getByLabel('Hae mallia').fill('gemini flash');
+      await dialog.getByLabel('Search models').fill('gemini flash');
       await page.waitForTimeout(100);
       const found = await rows.allInnerTexts();
       check('Haku löytää mallit ryhmästä riippumatta', found.length > 0 && found.every((t) => /gemini/i.test(t) && /flash/i.test(t)));
       const refreshed = page.waitForResponse((r) => r.url() === 'https://openrouter.ai/api/v1/models');
-      await button(dialog, 'Päivitä lista').click();
+      await button(dialog, 'Refresh list').click();
       check('Listan voi päivittää', (await refreshed).ok());
       const name = (await rows.first().locator('.truncate').first().innerText()).trim();
       await rows.first().click();
@@ -168,7 +181,7 @@ export const scenarios = {
   'Kolme chattia rinnakkain': {
     async run({ page, mock, check, base, shot }) {
       await connect(page, base);
-      await page.getByRole('button', { name: /Avaa Claude, GPT ja Gemini rinnakkain/ }).click();
+      await page.getByRole('button', { name: /Open Claude, GPT and Gemini side by side/ }).click();
       const panels = page.locator('main section');
       await panels.nth(2).waitFor();
       check('Kolme paneelia aukeaa', (await panels.count()) === 3);
@@ -176,12 +189,12 @@ export const scenarios = {
       await ask(panels.nth(1), 'RIN-B kerro koirista [keski]');
       await ask(panels.nth(2), 'RIN-C kerro linnuista [pitka]');
       await page.waitForTimeout(400);
-      const streaming = await button(page, 'Pysäytä vastaus').count();
+      const streaming = await button(page, 'Stop answer').count();
       check('Kaikki kolme vastaavat yhtä aikaa', streaming === 3);
       const models = ['RIN-A', 'RIN-B', 'RIN-C'].map((t) => findRequest(mock, t).model);
       check(`Jokaisella oma malli: ${models.join(', ')}`, /claude/.test(models[0]) && /gpt/.test(models[1]) && /gemini/.test(models[2]));
-      await button(panels.nth(0), 'Pysäytä vastaus').click();
-      check('Pysäytys kerrotaan', await sees(panels.nth(0).getByText('Pysäytit vastauksen tähän.')));
+      await button(panels.nth(0), 'Stop answer').click();
+      check('Pysäytys kerrotaan', await sees(panels.nth(0).getByText('You stopped the answer here.')));
       const before = (await panels.nth(2).locator('.answer').innerText()).length;
       await page.waitForTimeout(500);
       const after = (await panels.nth(2).locator('.answer').innerText()).length;
@@ -192,9 +205,9 @@ export const scenarios = {
       await ask(panels.nth(1), 'RIN-B2 jatko');
       await page.waitForTimeout(300);
       check('Historiat pysyvät erillään', findRequest(mock, 'RIN-B2').messages.every((m) => !m.content.includes('RIN-A')));
-      await button(panels.nth(2), 'Sulje paneeli. Keskustelu säilyy.').click();
+      await button(panels.nth(2), 'Close panel. The chat is kept.').click();
       check('Paneelin voi sulkea', (await panels.count()) === 2);
-      await button(page, 'Avaa chat rinnalle').click();
+      await button(page, 'Open side by side').click();
       check('Uuden voi avata rinnalle', (await panels.count()) === 3);
       await page.waitForTimeout(500);
       await page.reload();
@@ -207,44 +220,44 @@ export const scenarios = {
     async run({ page, context, mock, check, base, shot }) {
       await context.grantPermissions(['clipboard-read', 'clipboard-write']);
       await connect(page, base);
-      await button(page, 'Vertailu').click();
-      const slots = page.getByRole('list', { name: 'Vertailtavat mallit' });
+      await button(page, 'Compare').click();
+      const slots = page.getByRole('list', { name: 'Models to compare' });
       await slots.getByRole('listitem').nth(2).waitFor();
-      check('Lomakkeella on kolme mallia', (await slots.getByRole('button', { name: /^Vaihda malli/ }).count()) === 3);
-      await button(slots, 'Poista malli vertailusta').first().click();
-      check('Malleja voi olla kaksi', (await slots.getByRole('button', { name: /^Vaihda malli/ }).count()) === 2 && (await button(slots, 'Poista malli vertailusta').count()) === 0);
-      await button(slots, 'Lisää malli').click();
-      await slots.getByRole('button', { name: /^Vaihda malli 3/ }).click();
-      await page.getByRole('dialog').getByLabel('Hae mallia').fill('claude opus latest');
+      check('Lomakkeella on kolme mallia', (await slots.getByRole('button', { name: /^Change model/ }).count()) === 3);
+      await button(slots, 'Remove model from comparison').first().click();
+      check('Malleja voi olla kaksi', (await slots.getByRole('button', { name: /^Change model/ }).count()) === 2 && (await button(slots, 'Remove model from comparison').count()) === 0);
+      await button(slots, 'Add model').click();
+      await slots.getByRole('button', { name: /^Change model 3/ }).click();
+      await page.getByRole('dialog').getByLabel('Search models').fill('claude opus latest');
       await page.getByRole('dialog').locator('button[aria-pressed]:has(.font-mono)').first().click();
       await shot('vertailu-lomake-1440');
-      await page.getByRole('textbox', { name: 'Kirjoita kysymys kaikille malleille' }).fill('VER mikä on Suomen pääkaupunki?');
-      await button(page, 'Vertaa').click();
-      const columns = page.locator('section[aria-label^="Vastaus "]');
+      await page.getByRole('textbox', { name: 'Type a question for all models' }).fill('CMP what is the capital of Finland?');
+      await button(page, 'Ask all').click();
+      const columns = page.locator('section[aria-label^="Answer "]');
       await columns.nth(2).locator('.answer').waitFor();
       check('Vastaukset tulevat vierekkäin', (await columns.count()) === 3 && (await columns.nth(0).boundingBox()).y === (await columns.nth(2).boundingBox()).y);
-      check('Yhdistäminen odottaa vastauksia', await button(page, 'Yhdistä parhaat vastaukset').isDisabled());
-      await button(page, 'Pysäytä vastaus 2').click();
-      check('Yhden voi keskeyttää', await sees(columns.nth(1).getByText('Pysäytit vastauksen tähän.')));
+      check('Yhdistäminen odottaa vastauksia', await button(page, 'Combine the best answers').isDisabled());
+      await button(page, 'Stop answer 2').click();
+      check('Yhden voi keskeyttää', await sees(columns.nth(1).getByText('You stopped the answer here.')));
       await settled(columns.nth(0));
       await settled(columns.nth(2));
-      check('Muut vastaavat loppuun', (await columns.nth(2).innerText()).includes('Suomenlahden rannalla'));
-      check('Vastausajat näkyvät', /\d,\d s/.test(await columns.nth(0).innerText()));
-      await columns.nth(1).getByLabel('Mukaan').uncheck();
-      check('Vastauksen voi jättää pois', await sees(page.getByText('Yhdistetään 2 vastausta')));
-      await button(page, 'Yhdistä parhaat vastaukset').click();
-      const merged = page.locator('section[aria-label="Yhdistetty vastaus"]');
-      await button(merged, 'Kopioi yhdistetty vastaus').waitFor();
-      check('Yhdistetty vastaus näkyy omana tuloksena', (await merged.innerText()).includes('Ristiriidat'));
-      const request = mock.requests.find((r) => r.messages[0].role === 'system' && r.messages[1].content.includes('VER mikä'));
-      check('Yhdistäjä saa vain valitut vastaukset', (request.messages[1].content.match(/<vastaus /g) ?? []).length === 2 && /suomeksi/.test(request.messages[0].content));
-      await button(merged, 'Kopioi yhdistetty vastaus').click();
-      await sees(merged.getByText('Kopioitu'));
-      check('Kopiointi toimii', (await page.evaluate(() => navigator.clipboard.readText())).startsWith('Suomen **pääkaupunki**'));
+      check('Muut vastaavat loppuun', (await columns.nth(2).innerText()).includes('the Gulf of Finland'));
+      check('Vastausajat näkyvät', /\d\.\d s/.test(await columns.nth(0).innerText()));
+      await columns.nth(1).getByLabel('Include').uncheck();
+      check('Vastauksen voi jättää pois', await sees(page.getByText('Combines 2 answers')));
+      await button(page, 'Combine the best answers').click();
+      const merged = page.locator('section[aria-label="Combined answer"]');
+      await button(merged, 'Copy combined answer').waitFor();
+      check('Yhdistetty vastaus näkyy omana tuloksena', (await merged.innerText()).includes('Disagreements'));
+      const request = mock.requests.find((r) => r.messages[0].role === 'system' && r.messages[1].content.includes('CMP what'));
+      check('Yhdistäjä saa vain valitut vastaukset', (request.messages[1].content.match(/<answer /g) ?? []).length === 2 && /same language as the user's question/.test(request.messages[0].content));
+      await button(merged, 'Copy combined answer').click();
+      await sees(merged.getByText('Copied'));
+      check('Kopiointi toimii', (await page.evaluate(() => navigator.clipboard.readText())).startsWith('The **capital** of Finland'));
       await shot('vertailu-1440');
       await page.waitForTimeout(500);
       await page.reload();
-      check('Vertailu säilyy latauksen jälkeen', await sees(merged.getByText('Ristiriidat')));
+      check('Vertailu säilyy latauksen jälkeen', await sees(merged.getByText('Disagreements')));
     },
   },
 
@@ -252,54 +265,54 @@ export const scenarios = {
     async run({ page, context, mock, check, base, shot }) {
       await connect(page, base);
       const cases = [
-        ['402', 'OpenRouter-tilisi saldo ei riitä'],
-        ['varattu', 'Saldosi on hetken varattu muille vastauksille'],
-        ['kuluraja', 'Avaimen kuluraja on täynnä'],
-        ['404', 'Malli ei ole juuri nyt saatavilla'],
-        ['429', 'Odotusaika on noin 12 sekuntia'],
-        ['kesken', 'Malli ei ole juuri nyt saatavilla'],
-        ['katko', 'Vastaus jäi kesken'],
+        ['402', 'Not enough OpenRouter credits'],
+        ['varattu', 'Your credits are briefly reserved for other answers'],
+        ['kuluraja', 'This key has reached its spending limit'],
+        ['404', 'This model isn’t available right now'],
+        ['429', 'The wait is about 12 seconds'],
+        ['kesken', 'This model isn’t available right now'],
+        ['katko', 'The answer was cut off'],
       ];
       for (const [trigger, text] of cases) {
-        await button(page, 'Uusi keskustelu').first().click();
+        await button(page, 'New chat').first().click();
         await ask(page, `Kokeilu [${trigger}]`);
         check(`${trigger}: "${text}"`, await sees(page.getByRole('alert').getByText(text)));
         if (trigger === '402') await shot('virhe-1440');
-        if (trigger === 'kesken' || trigger === 'katko') check(`${trigger}: jo tullut teksti säilyy`, (await page.locator('.answer').innerText()).startsWith('Vastaus mallilta'));
+        if (trigger === 'kesken' || trigger === 'katko') check(`${trigger}: jo tullut teksti säilyy`, (await page.locator('.answer').innerText()).startsWith('Answer from'));
       }
       const before = mock.requests.filter((r) => r.messages.at(-1).content === 'Kokeilu [katko]').length;
-      await button(page.getByRole('alert'), 'Yritä uudelleen').click();
+      await button(page.getByRole('alert'), 'Try again').click();
       await gone(page.getByRole('alert'));
       await sees(page.getByRole('alert'));
       check('Yritä uudelleen lähettää pyynnön', mock.requests.filter((r) => r.messages.at(-1).content === 'Kokeilu [katko]').length === before + 1);
 
-      await button(page, 'Uusi keskustelu').first().click();
+      await button(page, 'New chat').first().click();
       await context.setOffline(true);
       await ask(page, 'Ilman verkkoa');
-      check('Verkkokatko', await sees(page.getByRole('alert').getByText('Laitteesi ei ole verkossa')));
+      check('Verkkokatko', await sees(page.getByRole('alert').getByText('You’re offline')));
       await context.setOffline(false);
-      await button(page.getByRole('alert'), 'Yritä uudelleen').click();
+      await button(page.getByRole('alert'), 'Try again').click();
       await settled(page);
       check('Verkon palattua sama viesti onnistuu', true);
 
       await ask(page, 'Vanhentunut [401]');
-      check('Vanhentunut kirjautuminen', await sees(page.getByRole('alert').getByText('Kirjautuminen on vanhentunut')));
-      check('Yläpalkki tarjoaa uudelleenkirjautumista', await sees(button(page.locator('header'), 'Yhdistä uudelleen')));
-      await button(page.getByRole('alert'), 'Yhdistä OpenRouter').click();
-      await page.getByRole('link', { name: 'Yhdistä OpenRouter' }).click();
+      check('Vanhentunut kirjautuminen', await sees(page.getByRole('alert').getByText('Your sign-in has expired')));
+      check('Yläpalkki tarjoaa uudelleenkirjautumista', await sees(button(page.locator('header'), 'Reconnect')));
+      await button(page.getByRole('alert'), 'Connect OpenRouter').click();
+      await page.getByRole('link', { name: 'Connect OpenRouter' }).click();
       await page.click('#ok');
-      check('Uudelleenkirjautuminen onnistuu', await sees(page.getByText('OpenRouter on yhdistetty')));
+      check('Uudelleenkirjautuminen onnistuu', await sees(page.getByText('OpenRouter is connected')));
 
       await page.route('**/api/auth/status', (r) => r.fulfill({ json: { connected: false, reason: 'session_expired' } }));
       await page.reload();
-      check('Vanhentuminen huomataan myös sivua avattaessa', await sees(button(page.locator('header'), 'Yhdistä uudelleen')));
+      check('Vanhentuminen huomataan myös sivua avattaessa', await sees(button(page.locator('header'), 'Reconnect')));
     },
   },
 
   'Puhe': {
     async run({ page, check, base }) {
       await page.addInitScript(() => {
-        window.__voices = [{ lang: 'en-US', name: 'Eng', localService: true }];
+        window.__voices = [{ lang: 'de-DE', name: 'Deutsch', localService: true }];
         window.__spoken = [];
         const synth = Object.assign(new EventTarget(), {
           current: null,
@@ -313,8 +326,8 @@ export const scenarios = {
         delete window.webkitSpeechRecognition;
       });
       await connect(page, base);
-      await button(page, 'Sanele viesti').click();
-      check('Puuttuva puheentunnistus kerrotaan', await sees(page.getByText('Selaimesi ei tue puheentunnistusta')));
+      await button(page, 'Dictate message').click();
+      check('Puuttuva puheentunnistus kerrotaan', await sees(page.getByText('Your browser doesn’t support speech recognition')));
 
       await page.evaluate(() => {
         window.webkitSpeechRecognition = class {
@@ -327,41 +340,41 @@ export const scenarios = {
         };
         window.__deny = true;
       });
-      await button(page, 'Sanele viesti').click();
-      check('Estetty mikrofoni kerrotaan', await sees(page.getByText('Mikrofonin käyttö on estetty')));
+      await button(page, 'Dictate message').click();
+      check('Estetty mikrofoni kerrotaan', await sees(page.getByText('Microphone access is blocked')));
       await page.evaluate(() => (window.__deny = false));
-      await composer(page).fill('Hei!');
-      await button(page, 'Sanele viesti').click();
-      check('Kuuntelu näkyy', await sees(page.getByText('Kuuntelen, puhu suomeksi')));
-      check('Kieli on suomi', (await page.evaluate(() => window.__mic.lang)) === 'fi-FI');
-      await page.evaluate(() => window.__mic.onresult({ results: [{ isFinal: false, 0: { transcript: 'mikä on' } }] }));
-      await page.evaluate(() => window.__mic.onresult({ results: [{ isFinal: true, 0: { transcript: 'mikä on Suomen pääkaupunki' } }] }));
-      check('Puhe tulee viestikenttään ennen lähetystä', (await composer(page).inputValue()) === 'Hei! mikä on Suomen pääkaupunki');
-      await button(page, 'Lopeta sanelu').click();
-      await sees(button(page, 'Sanele viesti'));
+      await composer(page).fill('Hi!');
+      await button(page, 'Dictate message').click();
+      check('Kuuntelu näkyy', await sees(page.getByText('Listening, speak now')));
+      check('Sanelu käyttää selaimen kieltä', (await page.evaluate(() => window.__mic.lang)) === 'en-US');
+      await page.evaluate(() => window.__mic.onresult({ results: [{ isFinal: false, 0: { transcript: 'what is' } }] }));
+      await page.evaluate(() => window.__mic.onresult({ results: [{ isFinal: true, 0: { transcript: 'what is the capital of Finland' } }] }));
+      check('Puhe tulee viestikenttään ennen lähetystä', (await composer(page).inputValue()) === 'Hi! what is the capital of Finland');
+      await button(page, 'Stop dictation').click();
+      await sees(button(page, 'Dictate message'));
       await composer(page).press('End');
       await composer(page).pressSequentially('?');
-      check('Tekstiä voi muokata', (await composer(page).inputValue()).endsWith('pääkaupunki?'));
-      await button(page, 'Lähetä viesti').click();
+      check('Tekstiä voi muokata', (await composer(page).inputValue()).endsWith('Finland?'));
+      await button(page, 'Send message').click();
       await settled(page);
 
-      await button(page, 'Kuuntele').click();
-      check('Puuttuva suomenkielinen ääni kerrotaan', await sees(page.getByText('Laitteessasi ei ole suomenkielistä ääntä')));
-      await page.evaluate(() => { window.__voices.push({ lang: 'fi-FI', name: 'Suomi', localService: true }); window.__speed = 60000; });
-      await button(page, 'Kuuntele').click();
-      await button(page, 'Keskeytä').click();
+      await button(page, 'Listen').click();
+      check('Puuttuva ääni kerrotaan', await sees(page.getByText('Your device has no voice for English')));
+      await page.evaluate(() => { window.__voices.push({ lang: 'en-US', name: 'English', localService: true }); window.__speed = 60000; });
+      await button(page, 'Listen').click();
+      await button(page, 'Pause').click();
       const first = await page.evaluate(() => window.__spoken.length);
-      await button(page, 'Jatka').click();
+      await button(page, 'Resume').click();
       const spoken = await page.evaluate(() => window.__spoken);
-      check('Toisto käyttää suomenkielistä ääntä', spoken[0].voice === 'Suomi' && spoken[0].lang === 'fi-FI');
+      check('Toisto valitsee äänen vastauksen kielen mukaan', spoken[0].voice === 'English' && spoken[0].lang === 'en-US');
       check('Jatka alkaa samasta virkkeestä', spoken.length === first + 1 && spoken.at(-1).text === spoken[0].text);
-      await button(page, 'Lopeta').click();
-      check('Lopeta palauttaa Kuuntele-painikkeen', await sees(button(page, 'Kuuntele')));
+      await button(page, 'Stop').click();
+      check('Lopeta palauttaa Kuuntele-painikkeen', await sees(button(page, 'Listen')));
       await page.evaluate(() => { window.__spoken.length = 0; window.__speed = 20; });
-      await button(page, 'Kuuntele').click();
+      await button(page, 'Listen').click();
       await page.waitForTimeout(600);
       const all = (await page.evaluate(() => window.__spoken.map((s) => s.text))).join(' ');
-      check('Koko vastaus luetaan loppuun', all.includes('Suomenlahden rannalla') && (await sees(button(page, 'Kuuntele'))));
+      check('Koko vastaus luetaan loppuun', all.includes('the Gulf of Finland') && (await sees(button(page, 'Listen'))));
     },
   },
 
@@ -380,7 +393,7 @@ export const scenarios = {
     ...PHONE,
     async run({ page, check, base, shot }) {
       await page.goto(base);
-      await page.getByText('Mitä haluat kysyä?').waitFor();
+      await page.getByText('What do you want to ask?').waitFor();
       check('Aloitus mahtuu ruudulle', (await overflow(page)) <= 0);
       await shot('aloitus-375');
       await connect(page, base);
@@ -389,13 +402,13 @@ export const scenarios = {
       await settled(page);
       check('Vastaus, koodi ja taulukko mahtuvat', (await overflow(page)) <= 0);
       await shot('chat-375');
-      await button(page, 'Avaa valikko').click();
-      await sees(button(page, 'Uusi keskustelu'));
+      await button(page, 'Open menu').click();
+      await sees(button(page, 'New chat'));
       await page.waitForTimeout(300);
       await shot('valikko-375');
-      await button(page, 'Uusi keskustelu').first().click();
-      await page.getByRole('button', { name: /Avaa Claude, GPT ja Gemini rinnakkain/ }).click();
-      const tabs = page.getByRole('group', { name: 'Avoimet chatit' }).getByRole('button');
+      await button(page, 'New chat').first().click();
+      await page.getByRole('button', { name: /Open Claude, GPT and Gemini side by side/ }).click();
+      const tabs = page.getByRole('group', { name: 'Open chats' }).getByRole('button');
       check('Chatit vaihtuvat välilehdistä', (await tabs.count()) === 3);
       const panel = page.locator('main section:visible');
       await ask(panel, 'PUH-1 [pitka]');
@@ -406,23 +419,23 @@ export const scenarios = {
       await tabs.nth(0).click();
       check('Taustalla oleva chat jatkaa vastaamista', (await panel.locator('.answer').innerText()).length > 200);
       await shot('rinnakkain-375');
-      await button(panel, 'Pysäytä vastaus').click();
-      await page.locator('header').getByRole('button', { name: /Vaihda aktiivisen chatin mallia/ }).click();
-      await page.getByRole('dialog', { name: 'Valitse malli' }).waitFor();
+      await button(panel, 'Stop answer').click();
+      await page.locator('header').getByRole('button', { name: /Change the active chat’s model/ }).click();
+      await page.getByRole('dialog', { name: 'Choose a model' }).waitFor();
       await page.waitForTimeout(350);
       check('Mallivalikko mahtuu', (await overflow(page)) <= 0);
       await shot('mallivalikko-375');
-      await button(page, 'Sulje').click();
-      await button(page, 'Avaa valikko').click();
-      await button(page, 'Vertailu').click();
-      await button(page, 'Uusi vertailu').click();
-      await page.getByRole('textbox', { name: 'Kirjoita kysymys kaikille malleille' }).fill('PUH mikä on Suomen pääkaupunki?');
+      await button(page, 'Close').click();
+      await button(page, 'Open menu').click();
+      await button(page, 'Compare').click();
+      await button(page, 'New comparison').click();
+      await page.getByRole('textbox', { name: 'Type a question for all models' }).fill('PHONE what is the capital of Finland?');
       await shot('vertailu-lomake-375');
-      await button(page, 'Vertaa').click();
-      const columns = page.locator('section[aria-label^="Vastaus "]');
+      await button(page, 'Ask all').click();
+      const columns = page.locator('section[aria-label^="Answer "]');
       for (const i of [0, 1, 2]) await settled(columns.nth(i));
-      await button(page, 'Yhdistä parhaat vastaukset').click();
-      await button(page, 'Kopioi yhdistetty vastaus').waitFor();
+      await button(page, 'Combine the best answers').click();
+      await button(page, 'Copy combined answer').waitFor();
       check('Vertailu mahtuu ruudulle', (await overflow(page)) <= 0);
       await page.waitForTimeout(500);
       await shot('vertailu-375');
@@ -436,11 +449,11 @@ export const scenarios = {
       const dark = await background();
       check('Nimi on Connect AI', (await page.title()).startsWith('Connect AI') && (await page.getByText('Connect AI', { exact: true }).filter({ visible: true }).count()) === 1);
       check('Tumma on oletus', dark === 'rgb(15, 18, 24)');
-      await ask(page, 'Mikä on Suomen pääkaupunki?');
+      await ask(page, 'What is the capital of Finland?');
       await settled(page);
       await page.waitForTimeout(4000);
       await shot('chat-1440');
-      await button(page, 'Vaalea teema').click();
+      await button(page, 'Light theme').click();
       check('Vaalea vaihtuu', (await background()) !== dark);
       await page.reload();
       await page.getByRole('article').waitFor();

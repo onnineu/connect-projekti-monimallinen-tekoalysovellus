@@ -33,18 +33,18 @@ export function App() {
 }
 
 const LOGIN_RESULTS = {
-  ok: { kind: 'success', title: 'OpenRouter on yhdistetty', help: 'Voit nyt keskustella kaikkien mallien kanssa.' },
-  peruttu: { kind: 'info', title: 'Yhdistäminen peruttiin', help: 'Tiliä ei yhdistetty. Voit yrittää uudelleen milloin tahansa.' },
-  vanhentunut: { kind: 'error', title: 'Kirjautuminen vanheni', help: 'Lupa on voimassa 10 minuuttia. Aloita yhdistäminen alusta.' },
-  virhe: { kind: 'error', title: 'Yhdistäminen ei onnistunut', help: 'OpenRouter ei vahvistanut kirjautumista. Yritä hetken päästä uudelleen.' },
+  ok: { kind: 'success', title: 'OpenRouter is connected', help: 'You can now chat with all models.' },
+  canceled: { kind: 'info', title: 'Connection canceled', help: 'Your account wasn’t connected. You can try again at any time.' },
+  expired: { kind: 'error', title: 'Sign-in timed out', help: 'The permission is valid for 10 minutes. Start connecting again.' },
+  error: { kind: 'error', title: 'Couldn’t connect', help: 'OpenRouter didn’t confirm the sign-in. Try again in a moment.' },
 } as const;
 
 /** Lukee OpenRouterista palaamisen tuloksen osoiteriviltä ja siivoaa sen pois. */
 function readLoginResult(): void {
   const url = new URL(window.location.href);
-  const result = url.searchParams.get('yhdistys');
+  const result = url.searchParams.get('connection');
   if (!result) return;
-  url.searchParams.delete('yhdistys');
+  url.searchParams.delete('connection');
   window.history.replaceState(null, '', url);
   if (result in LOGIN_RESULTS) useUi.getState().toast(LOGIN_RESULTS[result as keyof typeof LOGIN_RESULTS]);
 }
@@ -55,8 +55,8 @@ export function startApp(): void {
   setSaveErrorHandler(() =>
     useUi.getState().toast({
       kind: 'error',
-      title: 'Keskustelua ei voitu tallentaa',
-      help: 'Selaimen tallennustila voi olla täynnä. Poista vanhoja keskusteluja ja yritä uudelleen.',
+      title: 'Couldn’t save this chat',
+      help: 'Your browser storage may be full. Delete old chats and try again.',
     }),
   );
   void useAuth.getState().refresh();

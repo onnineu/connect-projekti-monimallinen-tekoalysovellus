@@ -10,7 +10,9 @@ import { useModels } from './models.ts';
 import { readSetting, useUi, writeSetting } from './ui.ts';
 
 export const MAX_PANELS = 4;
-export const NEW_TITLE = 'Uusi keskustelu';
+export const NEW_TITLE = 'New chat';
+/** Oletusnimi ennen kuin sovellus käännettiin englanniksi. Selaimiin on voinut jäädä sillä tallennettuja keskusteluja. */
+const OLD_TITLE = 'Uusi keskustelu';
 
 interface ChatsState {
   chats: Record<string, Chat>;
@@ -110,8 +112,8 @@ export const useChats = create<ChatsState>()((set, get) => {
       } catch {
         useUi.getState().toast({
           kind: 'error',
-          title: 'Keskusteluja ei voi tallentaa tähän selaimeen',
-          help: 'Yksityinen selaus tai selaimen asetukset estävät tallennuksen. Voit silti keskustella tämän käynnin ajan.',
+          title: 'Chats can’t be saved in this browser',
+          help: 'Private browsing or your browser settings block saving. You can still chat during this visit.',
         });
       }
       const panels = (() => {
@@ -124,6 +126,7 @@ export const useChats = create<ChatsState>()((set, get) => {
 
       const chats: Record<string, Chat> = {};
       for (const chat of saved) {
+        if (chat.title === OLD_TITLE) chat.title = NEW_TITLE;
         // Tyhjiksi jääneet keskustelut siivotaan, elleivät ne ole auki.
         if (chat.messages.length === 0 && chat.title === NEW_TITLE && !panels.open?.includes(chat.id)) {
           void db().then((database) => database.delete('chats', chat.id));
@@ -162,8 +165,8 @@ export const useChats = create<ChatsState>()((set, get) => {
       if (models.length === 0) {
         useUi.getState().toast({
           kind: 'error',
-          title: 'Mallilistaa ei saatu haettua',
-          help: 'Tarkista verkkoyhteys ja yritä uudelleen.',
+          title: 'Couldn’t load the model list',
+          help: 'Check your internet connection and try again.',
         });
         return;
       }
