@@ -1,95 +1,66 @@
 import { createParser } from 'eventsource-parser';
-import { classifyUpstreamError, type ApiError } from '../../shared/errors.ts';
-import { ConnectError, request } from './api.ts';
+import { aiOf, type Ai } from '../../shared/ais.ts';
+import type { ApiError } from '../../shared/errors.ts';
+import { ConnectError, post } from './api.ts';
+import { READERS, type StreamState } from './streamFormats.ts';
 
 export interface OutgoingMessage {
   role: 'user' | 'assistant' | 'system';
   content: string;
 }
 
-export interface StreamOptions {
+export interface Question {
   model: string;
   messages: OutgoingMessage[];
-  sessionId?: string;
-  signal: AbortSignal;
-  /** Kutsutaan enintään noin 20 kertaa sekunnissa, jotta usean mallin striimit eivät hidasta sivua. */
-  onUpdate: (update: { content: string; actualModel: string | null }) => void;
+  /** Mallin tiedot listalta: vastauksen enimmäispituus ja voiko toinen malli vastata sen puolesta. */
+  maxOutput?: number | null;
+  fallback?: boolean;
 }
 
-export interface StreamResult {
-  content: string;
-  actualModel: string | null;
-  cost: number | null;
-  truncated: boolean;
-}
-
-interface Chunk {
-  model?: string;
-  connect_error?: ApiError;
-  error?: { code?: number; message?: string; metadata?: Record<string, unknown> };
-  choices?: { delta?: { content?: string | null; refusal?: string | null }; finish_reason?: string | null }[];
-  usage?: { cost?: number | null };
-}
+/** Kutsutaan enintään noin 20 kertaa sekunnissa, jotta usean mallin striimit eivät hidasta sivua. */
+type OnUpdate = (update: { content: string; actualModel: string | null }) => void;
+export type StreamResult = Pick<StreamState, 'content' | 'actualModel' | 'tokens' | 'truncated'>;
 
 const UPDATE_INTERVAL_MS = 50;
 
 /** Kysyy mallilta ja lukee vastauksen sitä mukaa kun se syntyy. */
-export async function streamChat({ model, messages, sessionId, signal, onUpdate }: StreamOptions): Promise<StreamResult> {
-  const response = await request('/api/chat', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ model, messages, sessionId }),
-    signal,
-  });
+export async function streamChat(question: Question, signal: AbortSignal, onUpdate: OnUpdate): Promise<StreamResult> {
+  const ai = aiOf(question.model);
+  if (!ai) throw new ConnectError({ code: 'bad_request' });
+  const response = await post('/api/chat', question, signal);
   if (!response.body) throw new ConnectError({ code: 'interrupted' });
-  return readStream(response.body, signal, onUpdate);
+  return readStream(ai, response.body, signal, onUpdate);
 }
 
-export async function readStream(
-  body: ReadableStream<Uint8Array>,
-  signal: AbortSignal,
-  onUpdate: StreamOptions['onUpdate'],
-): Promise<StreamResult> {
-  const result: StreamResult = { content: '', actualModel: null, cost: null, truncated: false };
-  let finished = false;
-  let failure: ApiError | null = null;
-  let finishReason: string | null = null;
+export async function readStream(ai: Ai, body: ReadableStream<Uint8Array>, signal: AbortSignal, onUpdate: OnUpdate): Promise<StreamResult> {
+  const state: StreamState = { content: '', actualModel: null, tokens: null, truncated: false, finished: false, blocked: false, failure: null };
   let lastUpdate = 0;
 
   const publish = (force = false) => {
     const now = Date.now();
     if (!force && now - lastUpdate < UPDATE_INTERVAL_MS) return;
     lastUpdate = now;
-    onUpdate({ content: result.content, actualModel: result.actualModel });
+    onUpdate({ content: state.content, actualModel: state.actualModel });
   };
 
-  // Jäsennin ohittaa kommenttirivit, kuten ": OPENROUTER PROCESSING".
+  // Jäsennin ohittaa kommenttirivit, kuten palvelimen odotusviestin.
   const parser = createParser({
     onEvent({ data }) {
-      if (data === '[DONE]') {
-        finished = true;
-        return;
-      }
-      let chunk: Chunk;
+      let event: { connect_error?: ApiError };
       try {
-        chunk = JSON.parse(data);
+        event = JSON.parse(data);
       } catch {
         return;
       }
-      if (chunk.connect_error) failure = chunk.connect_error;
-      else if (chunk.error) failure = { code: classifyUpstreamError(chunk.error.code ?? 500, chunk.error) };
-      if (chunk.model) result.actualModel = chunk.model;
-      if (chunk.usage?.cost != null) result.cost = chunk.usage.cost;
-      const choice = chunk.choices?.[0];
-      result.content += choice?.delta?.content ?? choice?.delta?.refusal ?? '';
-      if (choice?.finish_reason) finishReason = choice.finish_reason;
+      if (event.connect_error) state.failure = event.connect_error;
+      else READERS[ai](event, state);
     },
   });
 
   const reader = body.getReader();
   const decoder = new TextDecoder();
   try {
-    while (!finished && !failure) {
+    while (!state.finished && !state.failure) {
       const { done, value } = await reader.read();
       if (done) break;
       parser.feed(decoder.decode(value, { stream: true }));
@@ -98,15 +69,16 @@ export async function readStream(
   } catch (error) {
     publish(true);
     if (signal.aborted) throw error;
-    throw new ConnectError({ code: result.content ? 'interrupted' : 'network' });
+    throw new ConnectError({ code: state.content ? 'interrupted' : 'network' });
   } finally {
     void reader.cancel().catch(() => {});
   }
   publish(true);
 
-  if (failure) throw new ConnectError(failure);
-  if (!finished && !finishReason) throw new ConnectError({ code: 'interrupted' });
-  if (!result.content.trim()) throw new ConnectError({ code: finishReason === 'content_filter' ? 'blocked' : 'empty' });
-  result.truncated = finishReason === 'length';
-  return result;
+  if (state.failure) throw new ConnectError(state.failure);
+  if (!state.finished) throw new ConnectError({ code: 'interrupted' });
+  if (state.blocked) throw new ConnectError({ code: 'blocked' });
+  if (!state.content.trim()) throw new ConnectError({ code: 'empty' });
+  const { content, actualModel, tokens, truncated } = state;
+  return { content, actualModel, tokens, truncated };
 }

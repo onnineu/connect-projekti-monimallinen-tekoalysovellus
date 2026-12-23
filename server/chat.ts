@@ -1,4 +1,4 @@
-import { classifyUpstreamError, type ApiError } from '../shared/errors.ts';
+import { readUpstreamError, type ApiError } from '../shared/errors.ts';
 
 /** Netlify Edge vaatii vastauksen otsakkeet 40 sekunnissa. Tätä hitaampi malli saa odotusstriimin. */
 const HEADER_DEADLINE_MS = 20_000;
@@ -10,47 +10,21 @@ const SSE_HEADERS = {
   'x-accel-buffering': 'no',
 };
 
-export interface ChatRequest {
-  model: string;
-  messages: { role: 'user' | 'assistant' | 'system'; content: string }[];
-  sessionId?: string;
-}
-
-const ROLES = new Set(['user', 'assistant', 'system']);
-
-export function parseChatRequest(input: unknown): ChatRequest | null {
-  if (!input || typeof input !== 'object') return null;
-  const { model, messages, sessionId } = input as Record<string, unknown>;
-  if (typeof model !== 'string' || !/^~?[\w.-]+\/[\w.:-]+$/.test(model)) return null;
-  if (!Array.isArray(messages) || messages.length === 0) return null;
-  const valid = messages.every((m) => m && ROLES.has(m.role) && typeof m.content === 'string' && m.content.length > 0);
-  if (!valid) return null;
-  return {
-    model,
-    messages: messages.map((m) => ({ role: m.role, content: m.content })),
-    sessionId: typeof sessionId === 'string' && sessionId.length <= 128 ? sessionId : undefined,
-  };
-}
-
 export async function toApiError(response: Response): Promise<ApiError> {
-  const body = (await response.json().catch(() => null)) as { error?: Parameters<typeof classifyUpstreamError>[1] } | null;
+  const error = readUpstreamError(response.status, await response.json().catch(() => null));
   const retryAfter = Number(response.headers.get('retry-after'));
-  return {
-    code: classifyUpstreamError(response.status, body?.error),
-    ...(retryAfter > 0 ? { retryAfter } : {}),
-  };
+  return retryAfter > 0 ? { ...error, retryAfter } : error;
 }
 
 type Outcome = { response: Response } | { failure: true };
 
 /**
- * Välittää OpenRouterin striimin selaimeen koskematta sisältöön.
- * Kun selain katkaisee yhteyden, myös pyyntö OpenRouteriin katkeaa.
+ * Välittää yrityksen striimin selaimeen koskematta sisältöön: selain tulkitsee sen itse (src/lib/stream.ts).
+ * Kun selain katkaisee yhteyden, myös pyyntö yritykselle katkeaa.
  */
 export async function relayChat(
   start: (signal: AbortSignal) => Promise<Response>,
   clientSignal: AbortSignal,
-  describe: (response: Response) => Promise<{ error: ApiError; status: number }>,
 ): Promise<Response> {
   const abort = new AbortController();
   if (clientSignal.aborted) abort.abort();
@@ -71,18 +45,13 @@ export async function relayChat(
   if (first) {
     if ('failure' in first) return Response.json({ error: { code: 'network' } satisfies ApiError }, { status: 502 });
     if (first.response.ok) return new Response(first.response.body, { headers: SSE_HEADERS });
-    const { error, status } = await describe(first.response);
-    return Response.json({ error }, { status });
+    return Response.json({ error: await toApiError(first.response) }, { status: 502 });
   }
 
-  return new Response(waitingStream(pending, abort, describe), { headers: SSE_HEADERS });
+  return new Response(waitingStream(pending, abort), { headers: SSE_HEADERS });
 }
 
-function waitingStream(
-  pending: Promise<Outcome>,
-  abort: AbortController,
-  describe: (response: Response) => Promise<{ error: ApiError }>,
-): ReadableStream<Uint8Array> {
+function waitingStream(pending: Promise<Outcome>, abort: AbortController): ReadableStream<Uint8Array> {
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
   const encoder = new TextEncoder();
   void (async () => {
@@ -104,7 +73,7 @@ function waitingStream(
         await outcome.response.body.pipeTo(writable);
         return;
       }
-      const error: ApiError = 'response' in outcome ? (await describe(outcome.response)).error : { code: 'network' };
+      const error: ApiError = 'response' in outcome ? await toApiError(outcome.response) : { code: 'network' };
       await writer.write(encoder.encode(`data: ${JSON.stringify({ connect_error: error })}\n\n`));
       await writer.close();
     } catch {

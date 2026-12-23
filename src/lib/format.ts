@@ -1,24 +1,10 @@
 const LOCALE = 'en-US';
 
-const dollars = (value: number, digits: number) =>
-  new Intl.NumberFormat(LOCALE, { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: digits }).format(value);
-
-export function formatMoney(value: number): string {
-  if (value > 0 && value < 0.0001) return 'less than $0.0001';
-  return dollars(value, Math.abs(value) < 1 ? 4 : 2);
-}
-
-export function formatPrice(prompt: number | null, completion: number | null): string {
-  if (prompt === null || completion === null) return 'Price varies';
-  if (prompt === 0 && completion === 0) return 'Free';
-  return `${dollars(prompt, 2)} / ${dollars(completion, 2)}`;
-}
-
 export function formatSeconds(ms: number): string {
   return `${(ms / 1000).toFixed(1)} s`;
 }
 
-export function formatContext(tokens: number): string {
+export function formatTokens(tokens: number): string {
   return `${new Intl.NumberFormat(LOCALE, { notation: 'compact', maximumFractionDigits: 1 }).format(tokens)} tokens`;
 }
 

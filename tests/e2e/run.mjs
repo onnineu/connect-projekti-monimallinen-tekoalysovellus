@@ -1,12 +1,12 @@
 /**
- * Selaintestit. Sovellus ja mallilista ovat oikeita, mutta kirjautuminen ja vastaukset
- * tulevat testipalvelimelta (mock-openrouter.mjs). Aja ensin: npm run build
+ * Selaintestit. Sovellus on oikea, mutta Clauden, ChatGPT:n ja Geminin tilalla on
+ * testipalvelin (mock-providers.mjs). Aja ensin: npm run build
  * Vaatii Playwrightin: npm i -D playwright && npx playwright install chromium
  */
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { startMock } from './mock-openrouter.mjs';
+import { startMock } from './mock-providers.mjs';
 import { scenarios } from './scenarios.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -20,7 +20,7 @@ mkdirSync(OUTPUT, { recursive: true });
 const only = process.argv.slice(2);
 const mock = await startMock(MOCK_PORT);
 const server = spawn('npx', ['tsx', 'server/node.ts'], {
-  env: { ...process.env, PORT: String(APP_PORT), APP_SECRET: 'testisalaisuus-testisalaisuus-1234', OPENROUTER_URL: `http://127.0.0.1:${MOCK_PORT}`, NODE_ENV: 'production' },
+  env: { ...process.env, PORT: String(APP_PORT), APP_SECRET: 'testisalaisuus-testisalaisuus-1234', TEST_PROVIDER_URL: `http://127.0.0.1:${MOCK_PORT}`, NODE_ENV: 'production' },
   stdio: ['ignore', 'ignore', 'inherit'],
   detached: true,
 });

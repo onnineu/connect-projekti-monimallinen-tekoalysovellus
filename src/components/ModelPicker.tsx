@@ -1,11 +1,13 @@
 import { Check, RefreshCw, Search } from 'lucide-react';
 import { useState } from 'react';
-import { formatContext, formatDate, formatPrice } from '../lib/format.ts';
-import { AUTO_MODEL, CATEGORIES, categoryOf, searchModels } from '../lib/models.ts';
-import type { Category, ModelInfo } from '../lib/types.ts';
+import { AIS, aiOf, type Ai, type ModelInfo } from '../../shared/ais.ts';
+import { AI_INFO } from '../lib/ais.ts';
+import { formatDate, formatTokens } from '../lib/format.ts';
+import { searchModels } from '../lib/models.ts';
+import { useAuth, useConnection } from '../store/auth.ts';
 import { useModels } from '../store/models.ts';
 import { useUi } from '../store/ui.ts';
-import { ModelMark } from './Brand.tsx';
+import { AiLogo, ModelMark } from './AiLogo.tsx';
 import { Button } from './Button.tsx';
 import { Dialog } from './Dialog.tsx';
 
@@ -15,21 +17,16 @@ export function ModelPicker() {
 }
 
 function PickerDialog({ current, onPick }: { current: string; onPick: (id: string) => void }) {
-  const { models, fetchedAt, loading, failed, refresh } = useModels();
-  const [category, setCategory] = useState<Category>(categoryOf(current) ?? 'claude');
+  const models = useModels((s) => s.models);
+  const [ai, setAi] = useState<Ai>(aiOf(current) ?? 'claude');
   const [query, setQuery] = useState('');
   const close = useUi((s) => s.closePicker);
 
   const searching = query.trim().length > 0;
-  const found = searching ? searchModels(models, query) : models.filter((m) => m.category === category);
-
-  const pick = (id: string) => {
-    close();
-    onPick(id);
-  };
+  const found = searching ? searchModels(models, query) : models.filter((m) => aiOf(m.id) === ai);
 
   return (
-    <Dialog title="Choose a model" onClose={close} className="max-w-2xl">
+    <Dialog title="Choose a model" onClose={close} className="max-w-xl">
       <div className="px-5">
         <label className="flex h-10 items-center gap-2.5 rounded-lg border border-line bg-canvas px-3 focus-within:border-accent">
           <Search size={16} className="text-soft" aria-hidden="true" />
@@ -42,22 +39,22 @@ function PickerDialog({ current, onPick }: { current: string; onPick: (id: strin
             className="h-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-soft max-sm:text-base"
           />
         </label>
-        <div role="group" aria-label="Model type" className="mt-3 flex gap-1 overflow-x-auto border-b border-line">
-          {CATEGORIES.map(({ id, label }) => {
-            const selected = !searching && category === id;
+        <div role="group" aria-label="AI" className="mt-3 flex gap-1 overflow-x-auto border-b border-line">
+          {AIS.map((id) => {
+            const selected = !searching && ai === id;
             return (
               <button
                 key={id}
                 type="button"
                 aria-pressed={selected}
                 onClick={() => {
-                  setCategory(id);
+                  setAi(id);
                   setQuery('');
                 }}
                 className={`-mb-px flex h-10 shrink-0 items-center gap-2 border-b-2 px-3 text-sm font-medium transition-colors ${selected ? 'border-accent text-ink' : 'border-transparent text-soft hover:text-ink'}`}
               >
-                <ModelMark model={id === 'auto' ? AUTO_MODEL : { claude: 'anthropic/claude', gpt: 'openai/gpt', gemini: 'google/gemini' }[id]} size={10} />
-                {label}
+                <AiLogo ai={id} size={16} />
+                {AI_INFO[id].name}
               </button>
             );
           })}
@@ -66,73 +63,91 @@ function PickerDialog({ current, onPick }: { current: string; onPick: (id: strin
 
       <div className="h-[min(26rem,52dvh)] overflow-y-auto p-2">
         {found.map((model) => (
-          <ModelRow key={model.id} model={model} selected={model.id === current} onPick={pick} />
+          <ModelRow
+            key={model.id}
+            model={model}
+            selected={model.id === current}
+            onPick={() => {
+              close();
+              onPick(model.id);
+            }}
+          />
         ))}
-        {found.length === 0 && (
-          <div className="px-3 py-10 text-center text-soft">
-            {loading && models.length === 0 && <p>Loading models from OpenRouter</p>}
-            {!loading && models.length === 0 && (
-              <>
-                <p className="font-semibold text-ink">Couldn’t load the model list</p>
-                <p className="mt-1">Check your internet connection and refresh the list.</p>
-              </>
-            )}
-            {models.length > 0 && <p>{searching ? `No models match "${query.trim()}".` : 'There are no models in this group right now.'}</p>}
-          </div>
-        )}
+        {found.length === 0 &&
+          (searching ? (
+            <p className="px-3 py-10 text-center text-soft">No models match "{query.trim()}". The search covers the AIs you’ve connected.</p>
+          ) : (
+            <EmptyList ai={ai} />
+          ))}
       </div>
-
-      <footer className="flex items-center justify-between gap-4 border-t border-line py-2.5 pr-3 pl-5 text-[13px] text-soft">
-        <p>
-          Prices are question / answer per million tokens. A token is a piece of a word.
-          <br />
-          {failed && models.length > 0
-            ? 'Couldn’t refresh. Showing the previous list.'
-            : fetchedAt && `List updated ${formatDate(fetchedAt, true)}`}
-        </p>
-        <Button variant="quiet" onClick={() => void refresh()} disabled={loading} className="shrink-0">
-          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
-          Refresh list
-        </Button>
-      </footer>
+      {!searching && found.length > 0 && <ListFooter ai={ai} />}
     </Dialog>
   );
 }
 
-function ModelRow({ model, selected, onPick }: { model: ModelInfo; selected: boolean; onPick: (id: string) => void }) {
-  const auto = model.category === 'auto';
-  const facts = [
-    model.contextLength && !auto && `Memory ${formatContext(model.contextLength)}`,
-    model.reasoning && !auto && 'Reasoning',
-    model.expires && `Retires ${formatDate(model.expires)}`,
-  ].filter(Boolean);
+function EmptyList({ ai }: { ai: Ai }) {
+  const { name } = AI_INFO[ai];
+  const connection = useConnection(ai);
+  const loading = useModels((s) => s.loading[ai]);
+  if (connection === 'none' || connection === 'rejected') {
+    return (
+      <div className="flex flex-col items-center gap-4 px-3 py-10 text-center">
+        <p className="text-soft">You’ll see {name}’s models here once you connect it.</p>
+        <Button
+          variant="primary"
+          onClick={() => {
+            useUi.getState().closePicker();
+            useUi.getState().setConnect(ai);
+          }}
+        >
+          Connect {name}
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col items-center gap-4 px-3 py-10 text-center text-soft">
+      <p>{loading ? `Loading ${name}’s models` : `Couldn’t load ${name}’s models.`}</p>
+      {!loading && <Button onClick={() => void useAuth.getState().refreshModels(ai)}>Try again</Button>}
+    </div>
+  );
+}
 
+function ListFooter({ ai }: { ai: Ai }) {
+  const list = useModels((s) => s.lists[ai]);
+  const loading = useModels((s) => s.loading[ai]);
+  const [failed, setFailed] = useState(false);
+  return (
+    <footer className="flex items-center justify-between gap-4 border-t border-line py-2.5 pr-3 pl-5 text-[13px] text-soft">
+      <p>{failed ? 'Couldn’t refresh. Showing the previous list.' : list && `List updated ${formatDate(list.fetchedAt, true)}`}</p>
+      <Button
+        variant="quiet"
+        disabled={loading}
+        className="shrink-0"
+        onClick={async () => setFailed((await useAuth.getState().refreshModels(ai)) !== null)}
+      >
+        <RefreshCw size={14} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
+        Refresh list
+      </Button>
+    </footer>
+  );
+}
+
+function ModelRow({ model, selected, onPick }: { model: ModelInfo; selected: boolean; onPick: () => void }) {
+  const facts = [model.contextLength && `Reads up to ${formatTokens(model.contextLength)}`, model.reasoning && 'Reasoning'].filter(Boolean);
   return (
     <button
       type="button"
       aria-pressed={selected}
-      onClick={() => onPick(model.id)}
-      className={`grid w-full grid-cols-[1fr_auto] items-start gap-x-4 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-raised ${selected ? 'bg-accent-tint' : ''}`}
+      onClick={onPick}
+      className={`block w-full rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-raised ${selected ? 'bg-accent-tint' : ''}`}
     >
-      <span className="min-w-0">
-        <span className="flex items-center gap-2 font-semibold">
-          <ModelMark model={model.id} />
-          <span className="truncate">{model.name}</span>
-          {selected && <Check size={15} className="shrink-0 text-accent" aria-label="Selected" />}
-        </span>
-        <span className="mt-0.5 block truncate font-mono text-xs text-soft">{model.id}</span>
-        {auto && (
-          <span className="mt-1.5 block text-sm text-soft">
-            OpenRouter picks a suitable model for each message. You’ll see which model answered next to the answer.
-          </span>
-        )}
-        {model.aliasOf && <span className="mt-1 block text-[13px] text-soft">Always the newest version, currently {model.aliasOf}</span>}
-        {facts.length > 0 && <span className="mt-1 block text-[13px] text-soft">{facts.join(' · ')}</span>}
+      <span className="flex items-center gap-2 font-semibold">
+        <ModelMark model={model.id} />
+        <span className="truncate">{model.name}</span>
+        {selected && <Check size={15} className="shrink-0 text-accent" aria-label="Selected" />}
       </span>
-      <span className="text-right text-[13px] whitespace-nowrap tabular-nums">
-        {formatPrice(model.promptPrice, model.completionPrice)}
-        <span className="block text-soft max-sm:hidden">{model.maker}</span>
-      </span>
+      {facts.length > 0 && <span className="mt-0.5 block pl-5.75 text-[13px] text-soft">{facts.join(' · ')}</span>}
     </button>
   );
 }

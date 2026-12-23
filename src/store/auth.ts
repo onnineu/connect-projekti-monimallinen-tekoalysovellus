@@ -1,81 +1,130 @@
 import { create } from 'zustand';
+import { AIS, aiOf, type Ai } from '../../shared/ais.ts';
 import type { ApiError } from '../../shared/errors.ts';
-import { connectWithKey, ConnectError, disconnect, getStatus, type AuthStatus } from '../lib/api.ts';
+import { AI_INFO } from '../lib/ais.ts';
+import { forgetKey, getKeys, saveKey, toApiError, type KeyHints } from '../lib/api.ts';
 import { describeError } from '../lib/errorTexts.ts';
-import { readSetting, useUi, writeSetting } from './ui.ts';
+import { anyModel, findModel, isExact, resolveModel } from '../lib/models.ts';
+import type { Question } from '../lib/stream.ts';
+import { isStale, useModels } from './models.ts';
+import { useUi } from './ui.ts';
+
+/** none = ei yhdistetty, rejected = yritys ei enää hyväksy avainta, unknown = tilaa ei ole vielä saatu selville. */
+export type Connection = 'unknown' | 'none' | 'connected' | 'rejected';
 
 interface AuthState {
-  /** loading = tarkistetaan, expired = oli yhdistetty mutta ei ole enää, offline = tilaa ei saatu tarkistettua. */
-  phase: 'loading' | 'connected' | 'disconnected' | 'expired' | 'offline';
-  status: AuthStatus | null;
+  /** offline = tilaa ei saatu tarkistettua, mutta viestejä voi silti yrittää lähettää. */
+  phase: 'loading' | 'ready' | 'offline';
+  keys: KeyHints;
+  rejected: Partial<Record<Ai, boolean>>;
   refresh: () => Promise<void>;
-  useKey: (key: string) => Promise<ApiError | null>;
-  logout: () => Promise<void>;
-  markExpired: () => void;
+  refreshModels: (ai: Ai) => Promise<ApiError | null>;
+  connect: (ai: Ai, key: string) => Promise<ApiError | null>;
+  disconnect: (ai: Ai) => Promise<void>;
 }
 
 export const useAuth = create<AuthState>()((set, get) => ({
   phase: 'loading',
-  status: null,
+  keys: { claude: null, gpt: null, gemini: null },
+  rejected: {},
 
   refresh: async () => {
     try {
-      const status = await getStatus();
-      if (status.connected) {
-        writeSetting('connectedBefore', '1');
-        set({ phase: 'connected', status });
-      } else {
-        const expired = Boolean(status.reason) || readSetting('connectedBefore') === '1';
-        set({ phase: expired ? 'expired' : 'disconnected', status: null });
+      const keys = await getKeys();
+      set({ phase: 'ready', keys });
+      for (const ai of AIS) {
+        if (keys[ai] && isStale(ai)) void get().refreshModels(ai);
       }
     } catch {
-      // Verkkokatko ei irrota tiliä: säilytetään viimeisin tieto.
-      if (get().phase !== 'connected') set({ phase: 'offline' });
+      set({ phase: 'offline' });
     }
   },
 
-  useKey: async (key) => {
+  refreshModels: async (ai) => {
     try {
-      await connectWithKey(key);
+      await useModels.getState().refresh(ai);
+      return null;
     } catch (error) {
-      return error instanceof ConnectError ? error.detail : { code: 'server' };
+      const detail = toApiError(error);
+      noteError(ai, detail);
+      return detail;
     }
-    await get().refresh();
-    return null;
   },
 
-  logout: async () => {
+  connect: async (ai, key) => {
     try {
-      await disconnect();
+      const { keyHint, models } = await saveKey(ai, key);
+      useModels.getState().put(ai, models);
+      set({ phase: 'ready', keys: { ...get().keys, [ai]: keyHint }, rejected: { ...get().rejected, [ai]: false } });
+      return null;
     } catch (error) {
-      const text = describeError(error instanceof ConnectError ? error.detail : { code: 'server' });
-      useUi.getState().toast({ kind: 'error', title: 'Couldn’t disconnect your account', help: text.help });
+      return toApiError(error);
+    }
+  },
+
+  disconnect: async (ai) => {
+    const { name } = AI_INFO[ai];
+    try {
+      await forgetKey(ai);
+    } catch (error) {
+      const { help } = describeError(toApiError(error), anyModel(ai));
+      useUi.getState().toast({ kind: 'error', title: `Couldn’t disconnect ${name}`, help });
       return;
     }
-    writeSetting('connectedBefore', null);
-    set({ phase: 'disconnected', status: null });
-    useUi.getState().toast({ kind: 'success', title: 'Account disconnected from this app' });
+    useModels.getState().forget(ai);
+    set({ keys: { ...get().keys, [ai]: null }, rejected: { ...get().rejected, [ai]: false } });
+    useUi.getState().toast({ kind: 'success', title: `${name} disconnected` });
   },
-
-  markExpired: () => set({ phase: 'expired', status: null }),
 }));
 
-/** Avaa yhdistämisikkunan, jos tiliä ei ole yhdistetty. Palauttaa true, kun viestin voi lähettää. */
-export function ensureConnected(): boolean {
-  const { phase } = useAuth.getState();
-  if (phase === 'connected' || phase === 'offline' || phase === 'loading') return true;
-  useUi.getState().setConnect(true);
-  return false;
+function connectionOf({ phase, keys, rejected }: AuthState, ai: Ai): Connection {
+  if (rejected[ai]) return 'rejected';
+  if (keys[ai]) return 'connected';
+  return phase === 'ready' ? 'none' : 'unknown';
 }
 
-/** Vastausten jälkeen: päivittää saldon ja huomaa vanhentuneen yhteyden. */
-export function noteAnswer(error: ApiError | null | undefined): void {
-  if (error && ['session_expired', 'invalid_key', 'not_connected'].includes(error.code)) useAuth.getState().markExpired();
-  else scheduleRefresh();
+export const useConnection = (ai: Ai) => useAuth((s) => connectionOf(s, ai));
+export const connectedAis = () => AIS.filter((ai) => connectionOf(useAuth.getState(), ai) === 'connected');
+const firstAi = () => connectedAis()[0] ?? 'claude';
+
+/** Malli, jolta tallennettu valinta tarkoittaa kysyä juuri nyt. */
+export const currentModel = (id: string) => resolveModel(useModels.getState().models, id, firstAi());
+
+export function useCurrentModel(id: string): string {
+  const models = useModels((s) => s.models);
+  const preferred = useAuth((s) => AIS.find((ai) => connectionOf(s, ai) === 'connected') ?? 'claude');
+  return resolveModel(models, id, preferred);
 }
 
-let refreshTimer: ReturnType<typeof setTimeout> | undefined;
-function scheduleRefresh() {
-  clearTimeout(refreshTimer);
-  refreshTimer = setTimeout(() => void useAuth.getState().refresh(), 2500);
+/** Avaa yhdistämisikkunan, jos jokin tarvittava tekoäly puuttuu. Palauttaa true, kun viestit voi lähettää. */
+export function ensureReady(models: string[]): boolean {
+  for (const model of models) {
+    const ai = aiOf(model) ?? firstAi();
+    const connection = connectionOf(useAuth.getState(), ai);
+    if (connection === 'none' || connection === 'rejected') {
+      useUi.getState().setConnect(ai);
+      return false;
+    }
+    if (!isExact(model)) {
+      // Mallilista ei ole vielä ehtinyt latautua.
+      const { name } = AI_INFO[ai];
+      useUi.getState().toast({ kind: 'info', title: `Loading ${name}’s models`, help: 'Send your message again in a moment.' });
+      void useAuth.getState().refresh();
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Kysymys mallin tiedoilla täydennettynä. */
+export function questionFor(model: string, messages: Question['messages']): Question {
+  const info = findModel(useModels.getState().models, model);
+  return { model, messages, maxOutput: info?.maxOutput, fallback: info?.fallback };
+}
+
+/** Huomaa virheestä, jos avain on lakannut toimimasta tai yhteys on poistunut. */
+export function noteError(ai: Ai | null, error: ApiError | null): void {
+  if (!ai || !error) return;
+  if (error.code === 'invalid_key') useAuth.setState((s) => ({ rejected: { ...s.rejected, [ai]: true } }));
+  else if (error.code === 'not_connected') useAuth.setState((s) => ({ keys: { ...s.keys, [ai]: null } }));
 }

@@ -1,6 +1,8 @@
+import { aiOf } from '../../shared/ais.ts';
 import type { ApiError, ErrorCode } from '../../shared/errors.ts';
+import { AI_INFO } from './ais.ts';
 
-export type ErrorAction = 'connect' | 'credits' | 'keys' | 'pickModel' | 'retry';
+export type ErrorAction = 'connect' | 'billing' | 'keys' | 'pickModel' | 'retry';
 
 export interface ErrorText {
   title: string;
@@ -8,41 +10,27 @@ export interface ErrorText {
   actions: ErrorAction[];
 }
 
+/** {ai} ja {company} korvataan sen tekoälyn nimillä, jota virhe koskee. */
 const TEXTS: Record<ErrorCode, ErrorText> = {
   not_connected: {
-    title: 'OpenRouter isn’t connected',
-    help: 'Connect your own OpenRouter account to chat with AI models.',
-    actions: ['connect'],
-  },
-  session_expired: {
-    title: 'Your sign-in has expired',
-    help: 'OpenRouter no longer accepts this connection. Connect your account again to pick up where you left off.',
+    title: '{ai} isn’t connected',
+    help: 'Connect {ai} to get an answer. Your message is still here.',
     actions: ['connect'],
   },
   invalid_key: {
-    title: 'This API key doesn’t work',
-    help: 'The key was mistyped, deleted or has expired. Check it in OpenRouter and connect again.',
+    title: '{company} doesn’t accept your key',
+    help: 'The key was mistyped, deleted or has expired. Check that you copied all of it, or create a new one.',
     actions: ['connect', 'keys'],
   },
   no_credits: {
-    title: 'Not enough OpenRouter credits',
-    help: 'Add credits in OpenRouter or choose a free model. Once you’ve added credits, try again.',
-    actions: ['credits', 'retry'],
+    title: 'Your {company} account has no credits',
+    help: 'Add credits or turn on billing at {company}, then try again.',
+    actions: ['billing', 'retry'],
   },
-  key_limit: {
-    title: 'This key has reached its spending limit',
-    help: 'Raise the limit in your OpenRouter key settings or wait for it to reset.',
-    actions: ['keys', 'retry'],
-  },
-  budget_busy: {
-    title: 'Your credits are briefly reserved for other answers',
-    help: 'OpenRouter reserves credits for requests in progress. Wait a moment and try again, or add credits.',
-    actions: ['retry', 'credits'],
-  },
-  too_expensive: {
-    title: 'This request costs more than your balance allows',
-    help: 'Choose a cheaper model, shorten your message or add credits.',
-    actions: ['pickModel', 'credits'],
+  spend_limit: {
+    title: 'You’ve reached your {company} spending limit',
+    help: 'Raise the limit at {company} or wait for it to reset.',
+    actions: ['billing', 'retry'],
   },
   model_unavailable: {
     title: 'This model isn’t available right now',
@@ -50,7 +38,7 @@ const TEXTS: Record<ErrorCode, ErrorText> = {
     actions: ['retry', 'pickModel'],
   },
   rate_limited: {
-    title: 'Too many requests in a short time',
+    title: 'You’ve hit {company}’s usage limit',
     help: 'Wait a moment and try again, or switch to another model.',
     actions: ['retry', 'pickModel'],
   },
@@ -61,12 +49,12 @@ const TEXTS: Record<ErrorCode, ErrorText> = {
   },
   blocked: {
     title: 'The model won’t answer this message',
-    help: 'The provider’s content rules blocked the answer. Rephrase your message or try another model.',
+    help: '{company}’s content rules blocked the answer. Rephrase your message or try another model.',
     actions: ['pickModel'],
   },
   forbidden: {
-    title: 'Your account can’t use this model',
-    help: 'Your OpenRouter settings or the model’s terms block the request. Choose another model or check your account settings.',
+    title: 'Your key can’t use this model',
+    help: 'Your {company} account or the key’s settings don’t allow it. Choose another model or check the key.',
     actions: ['pickModel', 'keys'],
   },
   timeout: {
@@ -101,26 +89,17 @@ const TEXTS: Record<ErrorCode, ErrorText> = {
   },
 };
 
-export function describeError(error: ApiError): ErrorText {
+export function describeError(error: ApiError, model: string): ErrorText {
+  const ai = aiOf(model);
+  const { name, company } = ai ? AI_INFO[ai] : { name: 'This AI', company: 'the provider' };
+  const fill = (text: string) => text.replaceAll('{ai}', name).replaceAll('{company}', company);
+
+  // Vanhoissa keskusteluissa voi olla virhekoodeja, joita ei enää käytetä.
   const text = TEXTS[error.code] ?? TEXTS.server;
+  let help = fill(text.help);
   if (error.code === 'network' && typeof navigator !== 'undefined' && !navigator.onLine) {
     return { ...text, title: 'You’re offline', help: 'Connect to the internet and try again.' };
   }
-  if (error.retryAfter && error.retryAfter <= 600) {
-    return { ...text, help: `${text.help} The wait is about ${Math.ceil(error.retryAfter)} seconds.` };
-  }
-  return text;
+  if (error.retryAfter && error.retryAfter <= 600) help += ` The wait is about ${Math.ceil(error.retryAfter)} seconds.`;
+  return { ...text, title: fill(text.title), help };
 }
-
-export const ACTION_LABELS: Record<ErrorAction, string> = {
-  connect: 'Connect OpenRouter',
-  credits: 'Add credits',
-  keys: 'Open key settings',
-  pickModel: 'Change model',
-  retry: 'Try again',
-};
-
-export const ACTION_LINKS: Partial<Record<ErrorAction, string>> = {
-  credits: 'https://openrouter.ai/settings/credits',
-  keys: 'https://openrouter.ai/settings/keys',
-};

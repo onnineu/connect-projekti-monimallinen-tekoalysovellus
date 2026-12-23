@@ -16,7 +16,10 @@ if (!appSecret && !production) {
 }
 
 const server = new Hono();
-server.route('/', createApp({ appSecret, appUrl: process.env.APP_URL, openRouterUrl: process.env.OPENROUTER_URL }));
+// Testeissä kaikki kolme yritystä korvataan yhdellä testipalvelimella.
+const testUrl = process.env.TEST_PROVIDER_URL;
+const providerUrls = testUrl ? { claude: `${testUrl}/claude`, gpt: `${testUrl}/gpt`, gemini: `${testUrl}/gemini` } : undefined;
+server.route('/', createApp({ appSecret, appUrl: process.env.APP_URL, providerUrls }));
 
 if (existsSync('dist')) {
   server.use(async (c, next) => {
@@ -29,7 +32,7 @@ if (existsSync('dist')) {
 }
 
 const CONTENT_SECURITY_POLICY =
-  "default-src 'self'; connect-src 'self' https://openrouter.ai; img-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
+  "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
   "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 const port = Number(process.env.PORT ?? 8787);

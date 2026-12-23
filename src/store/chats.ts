@@ -1,12 +1,12 @@
 import { create } from 'zustand';
+import { aiOf, type Ai } from '../../shared/ais.ts';
 import { newAnswer, runAnswer, settleAnswer } from '../lib/answer.ts';
 import { cancelSave, db, saveSoon } from '../lib/db.ts';
 import { titleFrom } from '../lib/format.ts';
-import { AUTO_MODEL, defaultModel } from '../lib/models.ts';
+import { anyModel, nextAi } from '../lib/models.ts';
 import type { OutgoingMessage } from '../lib/stream.ts';
-import type { AssistantMessage, Category, Chat, Message } from '../lib/types.ts';
-import { ensureConnected, noteAnswer } from './auth.ts';
-import { useModels } from './models.ts';
+import type { AssistantMessage, Chat, Message } from '../lib/types.ts';
+import { connectedAis, currentModel, ensureReady, noteError, questionFor } from './auth.ts';
 import { readSetting, useUi, writeSetting } from './ui.ts';
 
 export const MAX_PANELS = 4;
@@ -23,8 +23,8 @@ interface ChatsState {
   ready: boolean;
   init: () => Promise<void>;
   create: (options?: { model?: string; beside?: boolean }) => string;
-  /** Avaa Claude-, GPT- ja Gemini-chatit rinnakkain. */
-  openTrio: () => Promise<void>;
+  /** Vaihtaa keskustelemaan tämän tekoälyn kanssa. Aloitettu keskustelu jää talteen ja uusi avautuu sen tilalle. */
+  talkTo: (ai: Ai) => void;
   show: (id: string, options?: { beside?: boolean }) => void;
   closePanel: (id: string) => void;
   setActive: (id: string) => void;
@@ -78,24 +78,20 @@ export const useChats = create<ChatsState>()((set, get) => {
   const answer = async (id: string) => {
     const chat = get().chats[id];
     if (!chat) return;
-    const message: AssistantMessage = { ...newAnswer(chat.model), id: crypto.randomUUID(), role: 'assistant' };
+    const model = currentModel(chat.model);
+    const message: AssistantMessage = { ...newAnswer(model), id: crypto.randomUUID(), role: 'assistant' };
     const abort = new AbortController();
     running.set(id, abort);
-    update(id, (c) => ({ ...c, messages: [...c.messages, message], updatedAt: Date.now() }));
+    update(id, (c) => ({ ...c, model, messages: [...c.messages, message], updatedAt: Date.now() }));
 
-    let failure: AssistantMessage['error'] = null;
-    await runAnswer(
-      { model: chat.model, messages: toOutgoing(chat.messages), sessionId: id, signal: abort.signal },
-      (change) => {
-        failure = change.error ?? failure;
-        update(id, (c) => ({
-          ...c,
-          messages: c.messages.map((m) => (m.id === message.id ? ({ ...m, ...change } as AssistantMessage) : m)),
-        }));
-      },
+    const failure = await runAnswer(questionFor(model, toOutgoing(chat.messages)), abort.signal, (change) =>
+      update(id, (c) => ({
+        ...c,
+        messages: c.messages.map((m) => (m.id === message.id ? ({ ...m, ...change } as AssistantMessage) : m)),
+      })),
     );
     if (running.get(id) === abort) running.delete(id);
-    noteAnswer(failure);
+    noteError(aiOf(model), failure);
   };
 
   return {
@@ -149,7 +145,8 @@ export const useChats = create<ChatsState>()((set, get) => {
       const chat: Chat = {
         id: crypto.randomUUID(),
         title: NEW_TITLE,
-        model: model ?? current?.model ?? AUTO_MODEL,
+        // Rinnalle avataan ensin sellainen tekoäly, joka ei ole vielä näkyvissä.
+        model: model ?? (beside ? anyModel(nextAi(connectedAis(), open.map((id) => aiOf(chats[id]?.model)))) : (current?.model ?? anyModel(nextAi(connectedAis(), [])))),
         messages: [],
         createdAt: now,
         updatedAt: now,
@@ -160,28 +157,13 @@ export const useChats = create<ChatsState>()((set, get) => {
       return chat.id;
     },
 
-    openTrio: async () => {
-      const models = await useModels.getState().ensure();
-      if (models.length === 0) {
-        useUi.getState().toast({
-          kind: 'error',
-          title: 'Couldn’t load the model list',
-          help: 'Check your internet connection and try again.',
-        });
-        return;
-      }
-      const now = Date.now();
-      const trio = (['claude', 'gpt', 'gemini'] satisfies Category[]).map((category, index): Chat => ({
-        id: crypto.randomUUID(),
-        title: NEW_TITLE,
-        model: defaultModel(models, category),
-        messages: [],
-        createdAt: now - index,
-        updatedAt: now - index,
-      }));
-      set({ chats: { ...get().chats, ...Object.fromEntries(trio.map((chat) => [chat.id, chat])) } });
-      for (const chat of trio) saveSoon('chats', chat.id, () => get().chats[chat.id]);
-      setPanels(trio.map((chat) => chat.id), trio[0].id);
+    talkTo: (ai) => {
+      useUi.getState().setView('chat');
+      const { chats, active, setModel, create: open } = get();
+      const chat = active ? chats[active] : undefined;
+      if (chat && aiOf(chat.model) === ai) return;
+      if (chat && chat.messages.length === 0) setModel(chat.id, anyModel(ai));
+      else open({ model: anyModel(ai) });
     },
 
     show: (id, { beside = false } = {}) => {
@@ -206,7 +188,7 @@ export const useChats = create<ChatsState>()((set, get) => {
       if (!text) delete drafts[id];
       set({ drafts });
       try {
-        // Luonnos säilyy OpenRouterin kirjautumissivulla käynnin yli.
+        // Luonnos säilyy sivun uudelleenlatauksen yli.
         sessionStorage.setItem('connect.drafts', JSON.stringify(drafts));
       } catch {
         /* Luonnos säilyy silti muistissa. */
@@ -253,7 +235,7 @@ export const useChats = create<ChatsState>()((set, get) => {
     send: (id, text) => {
       const chat = get().chats[id];
       const content = text.trim();
-      if (!chat || !content || isStreaming(chat) || !ensureConnected()) return;
+      if (!chat || !content || isStreaming(chat) || !ensureReady([currentModel(chat.model)])) return;
       get().setDraft(id, '');
       update(id, (c) => ({
         ...c,
@@ -265,7 +247,7 @@ export const useChats = create<ChatsState>()((set, get) => {
 
     retry: (id) => {
       const chat = get().chats[id];
-      if (!chat || isStreaming(chat) || !ensureConnected()) return;
+      if (!chat || isStreaming(chat) || !ensureReady([currentModel(chat.model)])) return;
       const last = chat.messages.at(-1);
       if (last?.role === 'assistant') update(id, (c) => ({ ...c, messages: c.messages.slice(0, -1) }));
       if (get().chats[id].messages.length > 0) void answer(id);

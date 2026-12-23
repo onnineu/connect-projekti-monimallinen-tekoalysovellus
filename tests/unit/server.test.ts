@@ -1,93 +1,146 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../server/app.ts';
-import { createChallenge, seal, unseal } from '../../server/crypto.ts';
+import { seal, unseal } from '../../server/crypto.ts';
+import { looksLikeKey } from '../../server/providers.ts';
+import type { Ai } from '../../shared/ais.ts';
 
 const SECRET = 'salaisuus-joka-on-tarpeeksi-pitka-testiin';
 const ORIGIN = 'https://connect.example';
+const KEYS = { claude: 'sk-ant-api03-testiavain-1234', gpt: 'sk-proj-testiavain-0000-5678', gemini: 'AIzaTestiavain-0000-9012' };
+const HEADERS = { origin: ORIGIN, 'content-type': 'application/json' };
 const app = createApp({ appSecret: SECRET });
-const call = (path: string, init?: RequestInit) => app.fetch(new Request(ORIGIN + path, init));
-const cookiesOf = (response: Response) => response.headers.getSetCookie();
-const asCookie = (header: string) => header.split(';')[0];
+const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+  app.fetch(new Request(ORIGIN + path, { method: 'POST', headers: { ...HEADERS, ...headers }, body: JSON.stringify(body) }));
+const get = (path: string, cookie = '') => app.fetch(new Request(ORIGIN + path, { headers: { cookie } }));
+const cookieFor = async (ai: Ai) => `__Host-connect_key_${ai}=${await seal(SECRET, `key-${ai}`, { key: KEYS[ai] }, 600)}`;
 
-afterEach(() => vi.unstubAllGlobals());
+/** Korvaa verkon ja ottaa talteen, mitä yritykselle lähetettiin. */
+function stubFetch(answer: () => Response | Promise<Response>) {
+  const calls: { url: string; headers: Headers; body: Record<string, unknown>; signal: AbortSignal }[] = [];
+  vi.stubGlobal('fetch', async (url: string | URL, init: RequestInit = {}) => {
+    calls.push({ url: String(url), headers: new Headers(init.headers), body: init.body ? JSON.parse(String(init.body)) : {}, signal: init.signal! });
+    return answer();
+  });
+  return calls;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
 describe('salaus', () => {
   it('avaa vain oikealla salaisuudella, käyttötarkoituksella ja ajoissa', async () => {
-    const token = await seal(SECRET, 'session', { key: 'sk-or-x' }, 60);
-    expect(token).not.toContain('sk-or');
-    expect(await unseal(SECRET, 'session', token)).toEqual({ key: 'sk-or-x' });
-    expect(await unseal(SECRET, 'login', token)).toBeNull();
-    expect(await unseal(`${SECRET}2`, 'session', token)).toBeNull();
-    expect(await unseal(SECRET, 'session', `${token.slice(0, -2)}AA`)).toBeNull();
-    expect(await unseal(SECRET, 'session', await seal(SECRET, 'session', {}, -1))).toBeNull();
-  });
-
-  it('laskee PKCE-haasteen RFC 7636:n esimerkin mukaan', async () => {
-    expect(await createChallenge('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk')).toBe('E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM');
+    const token = await seal(SECRET, 'key-claude', { key: 'sk-ant-x' }, 60);
+    expect(token).not.toContain('sk-ant');
+    expect(await unseal(SECRET, 'key-claude', token)).toEqual({ key: 'sk-ant-x' });
+    expect(await unseal(SECRET, 'key-gpt', token)).toBeNull();
+    expect(await unseal(`${SECRET}2`, 'key-claude', token)).toBeNull();
+    expect(await unseal(SECRET, 'key-claude', `${token.slice(0, -2)}AA`)).toBeNull();
+    expect(await unseal(SECRET, 'key-claude', await seal(SECRET, 'key-claude', {}, -1))).toBeNull();
   });
 });
 
-describe('kirjautuminen', () => {
-  it('ohjaa OpenRouteriin S256-haasteella ja suojatulla evästeellä', async () => {
-    const response = await call('/api/auth/login');
-    const url = new URL(response.headers.get('location')!);
-    expect(url.origin + url.pathname).toBe('https://openrouter.ai/auth');
-    expect(url.searchParams.get('code_challenge_method')).toBe('S256');
-    expect(url.searchParams.get('callback_url')).toBe(`${ORIGIN}/api/auth/callback`);
-    const cookie = cookiesOf(response)[0];
-    expect(cookie).toMatch(/^__Host-connect_login=/);
-    for (const flag of ['HttpOnly', 'Secure', 'SameSite=Lax', 'Path=/']) expect(cookie).toContain(flag);
+describe('avaimet', () => {
+  it('ei lähetä toisen yrityksen avainta tai hallinta-avainta väärään paikkaan', () => {
+    for (const ai of ['claude', 'gpt', 'gemini'] as const) {
+      for (const [owner, key] of Object.entries(KEYS)) expect(looksLikeKey(ai, key)).toBe(owner === ai);
+    }
+    expect(looksLikeKey('claude', 'sk-ant-admin01-testiavain-1234')).toBe(false);
+    expect(looksLikeKey('gpt', 'sk-or-v1-testiavain-0000-1234')).toBe(false);
+    expect(looksLikeKey('gemini', 'AIza avain jossa on välejä')).toBe(false);
   });
 
-  it('hylkää väärän state-arvon eikä vaihda koodia', async () => {
-    const fetchMock = vi.fn();
-    vi.stubGlobal('fetch', fetchMock);
-    const cookie = asCookie(cookiesOf(await call('/api/auth/login'))[0]);
-    const response = await call('/api/auth/callback?code=abc&state=vaara', { headers: { cookie } });
-    expect(response.headers.get('location')).toBe(`${ORIGIN}/?connection=error`);
-    expect(fetchMock).not.toHaveBeenCalled();
+  it('tarkistaa avaimen ja tallentaa sen vain salattuun evästeeseen', async () => {
+    const calls = stubFetch(() => Response.json({ data: [] }));
+    const response = await post('/api/auth/key', { ai: 'gpt', key: ` ${KEYS.gpt} ` });
+    expect(calls[0].url).toBe('https://api.openai.com/v1/models');
+    expect(await response.json()).toEqual({ keyHint: '5678', models: [] });
+    const [cookie] = response.headers.getSetCookie();
+    expect(cookie).toMatch(/^__Host-connect_key_gpt=/);
+    expect(cookie).not.toContain('testiavain');
+    for (const flag of ['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/']) expect(cookie).toContain(flag);
+    expect(await (await get('/api/auth/status', cookie.split(';')[0])).json()).toEqual({ keys: { claude: null, gpt: '5678', gemini: null } });
   });
 
-  it('ei hyväksy POST-pyyntöjä muilta sivuilta', async () => {
-    expect((await call('/api/auth/logout', { method: 'POST', headers: { origin: 'https://paha.example' } })).status).toBe(403);
-    expect((await call('/api/auth/logout', { method: 'POST' })).status).toBe(403);
-    expect((await call('/api/auth/logout', { method: 'POST', headers: { origin: ORIGIN } })).status).toBe(200);
+  it('ei tallenna avainta, jota yritys ei hyväksy', async () => {
+    stubFetch(() => Response.json({ type: 'error', error: { type: 'authentication_error', message: 'x' } }, { status: 401 }));
+    const response = await post('/api/auth/key', { ai: 'claude', key: KEYS.claude });
+    expect(await response.json()).toEqual({ error: { code: 'invalid_key' } });
+    expect(response.headers.getSetCookie()).toEqual([]);
+  });
+
+  it('poistaa vain pyydetyn avaimen ja siivoaa vanhan OpenRouter-evästeen', async () => {
+    const out = await post('/api/auth/logout', { ai: 'claude' });
+    expect(out.headers.getSetCookie()).toEqual([expect.stringMatching(/^__Host-connect_key_claude=;.*Max-Age=0/)]);
+    const status = await get('/api/auth/status', '__Host-connect_session=vanha');
+    expect(status.headers.getSetCookie()).toEqual([expect.stringMatching(/^__Host-connect_session=;.*Max-Age=0/)]);
+  });
+
+  it('ei hyväksy pyyntöjä muilta sivuilta', async () => {
+    expect((await post('/api/auth/logout', { ai: 'gpt' }, { origin: 'https://paha.example' })).status).toBe(403);
+    expect((await app.fetch(new Request(`${ORIGIN}/api/auth/logout`, { method: 'POST' }))).status).toBe(403);
   });
 });
 
 describe('chat', () => {
-  it('vaatii yhdistetyn tilin ja kelvollisen pyynnön', async () => {
-    const headers = { origin: ORIGIN, 'content-type': 'application/json' };
-    const body = JSON.stringify({ model: 'openrouter/auto', messages: [{ role: 'user', content: 'hei' }] });
-    expect((await call('/api/chat', { method: 'POST', headers, body })).status).toBe(401);
-    const cookie = `__Host-connect_session=${await seal(SECRET, 'session', { key: 'sk-or-v1-x', method: 'oauth' }, 60)}`;
-    const bad = await call('/api/chat', { method: 'POST', headers: { ...headers, cookie }, body: JSON.stringify({ model: '../key', messages: [] }) });
-    expect(bad.status).toBe(400);
+  const messages = [{ role: 'system', content: 'Ohje' }, { role: 'user', content: 'hei' }];
+
+  it('vaatii yhdistetyn tekoälyn ja kelvollisen pyynnön', async () => {
+    const response = await post('/api/chat', { model: 'google/gemini-x', messages }, { cookie: await cookieFor('claude') });
+    expect(response.status).toBe(401);
+    for (const model of ['openai/../key', 'openai/', 'openrouter/auto', 'x/y']) {
+      expect((await post('/api/chat', { model, messages }, { cookie: await cookieFor('gpt') })).status).toBe(400);
+    }
   });
 
-  it('antaa hitaalle mallille odotusstriimin ennen Netlifyn 40 sekunnin rajaa', async () => {
+  it('lähettää pyynnön kullekin yritykselle sen omassa muodossa', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-ant-palvelimen-oma');
+    vi.stubEnv('ANTHROPIC_AUTH_TOKEN', 'palvelimen-oma');
+    const calls = stubFetch(() => new Response('data: {}\n\n', { headers: { 'content-type': 'text/event-stream' } }));
+    const cookie = [await cookieFor('claude'), await cookieFor('gpt'), await cookieFor('gemini')].join('; ');
+    for (const model of ['anthropic/claude-x', 'openai/gpt-x', 'google/gemini-x']) {
+      const response = await post('/api/chat', { model, messages, maxOutput: 500_000, fallback: true }, { cookie });
+      expect(await response.text()).toBe('data: {}\n\n');
+    }
+    const [claude, gpt, gemini] = calls;
+
+    expect(new URL(claude.url).pathname).toBe('/v1/messages');
+    expect(claude.headers.get('authorization') ?? claude.headers.get('x-api-key')).toContain(KEYS.claude);
+    expect(JSON.stringify([...claude.headers])).not.toContain('palvelimen-oma');
+    expect(claude.headers.get('anthropic-beta')).toContain('server-side-fallback-2026-07-01');
+    expect(claude.body).toEqual({ model: 'claude-x', max_tokens: 64_000, system: 'Ohje', messages: [{ role: 'user', content: 'hei' }], stream: true, fallbacks: 'default' });
+
+    expect(gpt.url).toBe('https://api.openai.com/v1/responses');
+    expect(gpt.headers.get('authorization')).toBe(`Bearer ${KEYS.gpt}`);
+    expect(gpt.body).toEqual({ model: 'gpt-x', instructions: 'Ohje', input: [{ role: 'user', content: 'hei' }], stream: true, store: false });
+
+    expect(gemini.url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-x:streamGenerateContent?alt=sse');
+    expect(gemini.headers.get('x-goog-api-key')).toBe(KEYS.gemini);
+    expect(gemini.body).toEqual({ contents: [{ role: 'user', parts: [{ text: 'hei' }] }], systemInstruction: { parts: [{ text: 'Ohje' }] } });
+  });
+
+  it('kertoo Clauden virheen ja odotusajan', async () => {
+    stubFetch(() => Response.json({ type: 'error', error: { type: 'rate_limit_error', message: 'x' } }, { status: 429, headers: { 'retry-after': '12' } }));
+    const response = await post('/api/chat', { model: 'anthropic/claude-x', messages }, { cookie: await cookieFor('claude') });
+    expect(await response.json()).toEqual({ error: { code: 'rate_limited', retryAfter: 12 } });
+  });
+
+  it.each(['anthropic/claude-x', 'openai/gpt-x'])('antaa hitaalle mallille odotusstriimin ennen Netlifyn 40 sekunnin rajaa: %s', async (model) => {
+    const cookie = [await cookieFor('claude'), await cookieFor('gpt')].join('; ');
     vi.useFakeTimers();
     let answer!: (response: Response) => void;
-    let signal!: AbortSignal;
-    vi.stubGlobal('fetch', (_url: string, init: RequestInit) => {
-      signal = init.signal!;
-      return new Promise<Response>((resolve) => (answer = resolve));
-    });
-    const cookie = `__Host-connect_session=${await seal(SECRET, 'session', { key: 'sk-or-v1-x', method: 'oauth' }, 600)}`;
-    const pending = call('/api/chat', {
-      method: 'POST',
-      headers: { origin: ORIGIN, cookie, 'content-type': 'application/json' },
-      body: JSON.stringify({ model: 'a/b', messages: [{ role: 'user', content: 'hei' }] }),
-    });
+    const calls = stubFetch(() => new Promise<Response>((resolve) => (answer = resolve)));
+    const pending = post('/api/chat', { model, messages }, { cookie });
     await vi.waitFor(() => expect(answer).toBeTypeOf('function'));
     await vi.advanceTimersByTimeAsync(20_500);
     const response = await pending;
     vi.useRealTimers();
     expect(response.headers.get('content-type')).toContain('text/event-stream');
-    answer(new Response('data: valmis\n\n'));
+    answer(new Response('data: valmis\n\n', { headers: { 'content-type': 'text/event-stream' } }));
     const text = await response.text();
     expect(text).toContain(': waiting for the model');
     expect(text).toContain('data: valmis');
-    expect(signal.aborted).toBe(false); // Vaihto odotuksesta vastaukseen ei saa katkaista pyyntöä.
+    expect(calls[0].signal.aborted).toBe(false); // Vaihto odotuksesta vastaukseen ei saa katkaista pyyntöä.
   });
 });

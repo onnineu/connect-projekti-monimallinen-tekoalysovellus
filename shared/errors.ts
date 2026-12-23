@@ -1,12 +1,9 @@
 /** Virhekoodit, jotka palvelin ja selain jakavat. Käyttäjälle näkyvät tekstit ovat src/lib/errorTexts.ts:ssä. */
 export type ErrorCode =
   | 'not_connected'
-  | 'session_expired'
   | 'invalid_key'
   | 'no_credits'
-  | 'key_limit'
-  | 'budget_busy'
-  | 'too_expensive'
+  | 'spend_limit'
   | 'model_unavailable'
   | 'rate_limited'
   | 'too_long'
@@ -21,57 +18,91 @@ export type ErrorCode =
 
 export interface ApiError {
   code: ErrorCode;
-  /** Sekunteina, jos OpenRouter kertoo milloin kannattaa yrittää uudelleen. */
+  /** Sekunteina, jos yritys kertoo milloin kannattaa yrittää uudelleen. */
   retryAfter?: number;
 }
 
-interface UpstreamError {
-  code?: number | string;
-  message?: string;
-  metadata?: { error_type?: string; limit_source?: string; reason?: string } & Record<string, unknown>;
-}
-
-const BY_TYPE: Record<string, ErrorCode> = {
+/** Yritysten omat virhetunnisteet. Ne eivät mene päällekkäin, joten sama taulukko riittää kaikille kolmelle. */
+const BY_ID: Record<string, ErrorCode> = {
+  // Claude: https://platform.claude.com/docs/en/api/errors
+  authentication_error: 'invalid_key',
+  billing_error: 'no_credits',
+  enforced_spend_limit_reached: 'spend_limit',
+  contract_spend_limit_reached: 'spend_limit',
+  permission_error: 'forbidden',
+  not_found_error: 'model_unavailable',
+  request_too_large: 'too_long',
+  rate_limit_error: 'rate_limited',
+  timeout_error: 'timeout',
+  overloaded_error: 'model_unavailable',
+  api_error: 'server',
+  // ChatGPT
+  invalid_api_key: 'invalid_key',
+  insufficient_quota: 'no_credits',
+  billing_not_active: 'no_credits',
+  billing_hard_limit_reached: 'spend_limit',
+  model_not_found: 'model_unavailable',
   context_length_exceeded: 'too_long',
-  token_limit_exceeded: 'too_long',
-  string_too_long: 'too_long',
-  payload_too_large: 'too_long',
-  payment_required: 'no_credits',
   rate_limit_exceeded: 'rate_limited',
-  provider_overloaded: 'model_unavailable',
-  provider_unavailable: 'model_unavailable',
-  not_found: 'model_unavailable',
-  content_policy_violation: 'blocked',
-  refusal: 'blocked',
-  timeout: 'timeout',
+  invalid_prompt: 'blocked',
+  bio_policy: 'blocked',
+  misalignment_policy_violation: 'blocked',
+  server_error: 'server',
+  // Gemini
+  API_KEY_INVALID: 'invalid_key',
+  UNAUTHENTICATED: 'invalid_key',
+  FAILED_PRECONDITION: 'no_credits', // Laskutusta ei ole otettu käyttöön maassa, jossa ilmaiskäyttöä ei ole.
+  PERMISSION_DENIED: 'forbidden',
+  NOT_FOUND: 'model_unavailable',
+  RESOURCE_EXHAUSTED: 'rate_limited',
+  DEADLINE_EXCEEDED: 'timeout',
+  UNAVAILABLE: 'model_unavailable',
+  INTERNAL: 'server',
 };
 
-/**
- * Tulkitsee OpenRouterin virheen. Sama logiikka kelpaa sekä ennen striimiä tulevaan
- * HTTP-virheeseen että kesken striimin tulevaan virheeseen.
- * https://openrouter.ai/docs/api_reference/errors-and-debugging
- */
-export function classifyUpstreamError(status: number, error?: UpstreamError | null): ErrorCode {
-  const meta = error?.metadata ?? {};
-  const source = meta.limit_source;
+interface UpstreamError {
+  type?: string;
+  code?: string | number | null;
+  status?: string;
+  message?: string;
+  /** Claude: olio. Gemini: lista. */
+  details?: { error_code?: string } | { reason?: string; retryDelay?: string }[] | null;
+}
 
-  if (status === 401) return 'session_expired';
-  if (source === 'openrouter_in_flight_budget') return 'budget_busy';
-  if (source === 'openrouter_key_limit' || source === 'openrouter_guardrail_budget' || source === 'openrouter_workspace_budget') {
-    return 'key_limit';
+/** Virhe on Claudella ja Geminillä error-kentässä, ChatGPT:n striimissä suoraan tapahtumassa. */
+function unwrap(body: unknown): UpstreamError {
+  const outer = (Array.isArray(body) ? body[0] : body) as { error?: UpstreamError } | null | undefined;
+  return outer?.error ?? (outer as UpstreamError) ?? {};
+}
+
+/** Tulkitsee yrityksen virheen. Kelpaa sekä ennen vastausta tulevaan HTTP-virheeseen että kesken striimin tulevaan. */
+export function readUpstreamError(status: number, body: unknown): ApiError {
+  const error = unwrap(body);
+  const list = Array.isArray(error.details) ? error.details : [];
+  const detail = Array.isArray(error.details) ? undefined : error.details?.error_code;
+  const retryAfter = parseFloat(list.find((d) => d.retryDelay)?.retryDelay ?? '');
+  return {
+    code: classify(status, [detail, ...list.map((d) => d.reason), error.code, error.type, error.status], error.message ?? ''),
+    ...(retryAfter > 0 ? { retryAfter } : {}),
+  };
+}
+
+function classify(status: number, ids: unknown[], message: string): ErrorCode {
+  for (const id of ids) {
+    if (typeof id === 'string' && Object.hasOwn(BY_ID, id)) return BY_ID[id];
   }
-  if (meta.reason === 'weight_exceeds_budget') return 'too_expensive';
-
-  const byType = meta.error_type ? BY_TYPE[meta.error_type] : undefined;
-  if (byType) return byType;
-
   switch (status) {
     case 400:
-      return /context|too long|maximum.*tokens/i.test(error?.message ?? '') ? 'too_long' : 'bad_request';
+      // Näille yritykset eivät aina anna omaa tunnistetta.
+      if (/credit balance/i.test(message)) return 'no_credits';
+      if (/usage limits/i.test(message)) return 'spend_limit';
+      return /too long|context (length|window)|maximum.*tokens|token count/i.test(message) ? 'too_long' : 'bad_request';
+    case 401:
+      return 'invalid_key';
     case 402:
       return 'no_credits';
     case 403:
-      return /limit exceeded/i.test(error?.message ?? '') ? 'key_limit' : 'forbidden';
+      return 'forbidden';
     case 404:
     case 502:
     case 503:
@@ -83,8 +114,6 @@ export function classifyUpstreamError(status: number, error?: UpstreamError | nu
       return 'timeout';
     case 413:
       return 'too_long';
-    case 422:
-      return 'bad_request';
     case 429:
       return 'rate_limited';
     default:

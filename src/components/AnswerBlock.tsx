@@ -1,12 +1,12 @@
 import { Check, Copy, Pause, Play, RotateCcw, Square, Volume2 } from 'lucide-react';
 import { memo, useEffect, useState, type ReactNode } from 'react';
-import { formatMoney, formatSeconds } from '../lib/format.ts';
-import { AUTO_MODEL, findModel, modelName } from '../lib/models.ts';
+import { formatSeconds, formatTokens } from '../lib/format.ts';
+import { findModel, modelName } from '../lib/models.ts';
 import type { Answer } from '../lib/types.ts';
 import { useCopy } from '../lib/useCopy.ts';
 import { useModels } from '../store/models.ts';
 import { useSpeech } from '../store/speech.ts';
-import { ModelMark } from './Brand.tsx';
+import { ModelMark } from './AiLogo.tsx';
 import { Button } from './Button.tsx';
 import { ErrorNotice } from './ErrorNotice.tsx';
 import { Markdown } from './Markdown.tsx';
@@ -22,23 +22,22 @@ function useElapsed(answer: Answer): number | null {
   return running ? Math.max(0, now - answer.startedAt) : answer.ms;
 }
 
-/** Kertoo, mikä malli oikeasti vastasi. Jos pyyntö ohjautui toiselle mallille, sekin kerrotaan. */
+/** Kertoo, mikä malli oikeasti vastasi. Jos toinen malli vastasi kysytyn puolesta, sekin kerrotaan. */
 export function AnswerModel({ answer }: { answer: Answer }) {
   const models = useModels((s) => s.models);
-  const actual = answer.actualModel;
+  const shown = answer.actualModel ?? answer.model;
   const requested = findModel(models, answer.model);
-  const actualInfo = findModel(models, actual);
-  const rerouted = actual && actual !== answer.model && (!requested || actualInfo?.id !== requested.id);
+  const swapped = requested?.fallback && !findModel([requested], shown);
 
   return (
     <div className="flex min-w-0 items-center gap-2">
-      <ModelMark model={actual ?? answer.model} />
-      <span className="min-w-0 truncate text-sm font-semibold" title={actual ?? answer.model}>
-        {modelName(models, rerouted ? actual : answer.model)}
+      <ModelMark model={shown} />
+      <span className="min-w-0 truncate text-sm font-semibold" title={shown}>
+        {modelName(models, shown)}
       </span>
-      {rerouted && (
-        <span className="shrink-0 text-[13px] text-soft">
-          {answer.model === AUTO_MODEL ? 'chosen automatically' : ''}
+      {swapped && (
+        <span className="min-w-0 truncate text-[13px] text-soft" title={`${requested.name} declined this message, so another model answered.`}>
+          instead of {requested.name}
         </span>
       )}
     </div>
@@ -131,7 +130,7 @@ export const AnswerBlock = memo(function AnswerBlock({ id, answer, action, onRet
         {answer.truncated && (
           <p className="text-sm text-soft">The answer hit the model’s length limit. Ask the model to continue.</p>
         )}
-        {answer.error && <ErrorNotice error={answer.error} onRetry={onRetry} onPickModel={onPickModel} />}
+        {answer.error && <ErrorNotice error={answer.error} model={answer.model} onRetry={onRetry} onPickModel={onPickModel} />}
       </div>
 
       <footer className="mt-2 -ml-2.5 flex flex-wrap items-center gap-x-0.5 gap-y-1">
@@ -149,10 +148,10 @@ export const AnswerBlock = memo(function AnswerBlock({ id, answer, action, onRet
             <RotateCcw size={14} aria-hidden="true" /> Regenerate
           </Button>
         )}
-        {elapsed !== null && (
+        {elapsed !== null && (hasText || streaming) && (
           <span className="px-2.5 text-[13px] text-soft tabular-nums">
             {formatSeconds(elapsed)}
-            {answer.cost !== null && answer.cost > 0 && ` · ${formatMoney(answer.cost)}`}
+            {answer.tokens ? ` · ${formatTokens(answer.tokens)}` : ''}
           </span>
         )}
       </footer>

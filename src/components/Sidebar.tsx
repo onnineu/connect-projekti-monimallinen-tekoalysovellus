@@ -4,7 +4,8 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { isStreaming, MAX_PANELS, useChats } from '../store/chats.ts';
 import { useCompare } from '../store/compare.ts';
 import { useUi, type View } from '../store/ui.ts';
-import { Wordmark, ModelMark } from './Brand.tsx';
+import { ModelMark } from './AiLogo.tsx';
+import { Wordmark } from './Brand.tsx';
 import { Button, IconButton } from './Button.tsx';
 import { Menu, type MenuItem } from './Menu.tsx';
 
@@ -28,7 +29,7 @@ export function Sidebar() {
       {open && <div className="fixed inset-0 z-30 bg-black/55 lg:hidden" onClick={() => setOpen(false)} aria-hidden="true" />}
       <div
         ref={drawer}
-        className={`z-40 flex w-72 shrink-0 flex-col border-r border-line bg-surface max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:w-[min(19rem,86vw)] ${open ? '' : 'max-lg:hidden'}`}
+        className={`z-40 flex w-68 shrink-0 flex-col border-r border-line bg-surface max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:w-[min(19rem,86vw)] ${open ? '' : 'max-lg:hidden'}`}
       >
         <SidebarContent close={() => setOpen(false)} />
       </div>
@@ -147,9 +148,9 @@ function ListItem({
         aria-current={selected ? 'true' : undefined}
         className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-lg pl-2.5 text-left text-sm"
       >
-        <span className={`flex shrink-0 -space-x-0.5 ${busy ? 'animate-pulse' : ''}`}>
+        <span className={`flex shrink-0 gap-0.5 ${busy ? 'animate-pulse' : ''}`}>
           {marks.map((model, index) => (
-            <ModelMark key={`${model}-${index}`} model={model} size={10} />
+            <ModelMark key={`${model}-${index}`} model={model} size={14} />
           ))}
         </span>
         <span className="truncate">{title}</span>

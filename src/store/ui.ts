@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { Ai } from '../../shared/ais.ts';
 
 export type View = 'chat' | 'compare';
 export type Theme = 'dark' | 'light';
@@ -21,7 +22,8 @@ interface UiState {
   view: View;
   theme: Theme;
   sidebarOpen: boolean;
-  connectOpen: boolean;
+  /** Tekoäly, jonka yhdistämisikkuna on auki. */
+  connecting: Ai | null;
   /** Mallivalikko: nykyinen valinta ja mitä valinnalla tehdään. */
   picker: { current: string; onPick: (id: string) => void } | null;
   confirmation: Confirmation | null;
@@ -30,7 +32,7 @@ interface UiState {
   setView: (view: View) => void;
   setTheme: (theme: Theme) => void;
   setSidebar: (open: boolean) => void;
-  setConnect: (open: boolean) => void;
+  setConnect: (ai: Ai | null) => void;
   openPicker: (current: string, onPick: (id: string) => void) => void;
   closePicker: () => void;
   confirm: (confirmation: Confirmation | null) => void;
@@ -63,7 +65,7 @@ export const useUi = create<UiState>()((set, get) => ({
   view: readSetting('view') === 'compare' ? 'compare' : 'chat',
   theme: readSetting('theme') === 'light' ? 'light' : 'dark',
   sidebarOpen: false,
-  connectOpen: false,
+  connecting: null,
   picker: null,
   confirmation: null,
   renaming: null,
@@ -78,7 +80,7 @@ export const useUi = create<UiState>()((set, get) => ({
     set({ theme });
   },
   setSidebar: (sidebarOpen) => set({ sidebarOpen }),
-  setConnect: (connectOpen) => set({ connectOpen }),
+  setConnect: (connecting) => set({ connecting }),
   openPicker: (current, onPick) => set({ picker: { current, onPick } }),
   closePicker: () => set({ picker: null }),
   confirm: (confirmation) => set({ confirmation }),

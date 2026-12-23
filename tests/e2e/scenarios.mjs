@@ -1,3 +1,5 @@
+import { KEYS } from './mock-providers.mjs';
+
 const PHONE = { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
 
 const composer = (scope) => scope.getByRole('textbox', { name: 'Type a message' });
@@ -5,14 +7,31 @@ const button = (scope, name, exact = true) => scope.getByRole('button', { name, 
 const sees = (locator, timeout = 8000) => locator.first().waitFor({ state: 'visible', timeout }).then(() => true, () => false);
 const gone = (locator, timeout = 5000) => locator.first().waitFor({ state: 'hidden', timeout }).then(() => true, () => false);
 
-/** Yhdistää tilin painikkeista kuten käyttäjä. */
-async function connect(page, base) {
-  await page.goto(base);
-  await page.getByRole('button', { name: /^Connect( OpenRouter)?$/ }).first().click();
-  await page.getByRole('link', { name: 'Connect OpenRouter' }).click();
-  await page.click('#ok');
-  await page.getByText('OpenRouter is connected').waitFor();
+const rail = (page) => page.getByRole('navigation', { name: 'AIs' });
+const railButton = (page, name) => rail(page).getByRole('button', { name, exact: true });
+const NAMES = { claude: 'Claude', gpt: 'ChatGPT', gemini: 'Gemini' };
+
+/** Liittää avaimen avoinna olevaan yhdistämisikkunaan kuten käyttäjä. */
+async function pasteKey(page, ai, key = KEYS[ai]) {
+  const dialog = page.getByRole('dialog', { name: `Connect ${NAMES[ai]}` });
+  await dialog.getByLabel('2. Paste the key here').fill(key);
+  await button(dialog, `Connect ${NAMES[ai]}`).click();
 }
+/** Avaa sovelluksen niin, että tekoälyt on jo yhdistetty. */
+async function openConnected(page, base, ais = ['claude', 'gpt', 'gemini']) {
+  await page.goto(base);
+  await page.evaluate(async (keys) => {
+    for (const [ai, key] of keys) {
+      const response = await fetch('/api/auth/key', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ai, key }) });
+      if (!response.ok) throw new Error(`${ai}: ${response.status}`);
+    }
+  }, ais.map((ai) => [ai, KEYS[ai]]));
+  await page.reload();
+  for (const ai of ais) await railButton(page, `Chat with ${NAMES[ai]}`).waitFor();
+  await modelReady(page);
+}
+/** Mallilista on latautunut, kun yläpalkissa on tarkan mallin nimi. */
+const modelReady = (page) => page.getByRole('button', { name: /Change the active chat’s model\. Selected: .*\d/ }).waitFor({ state: 'attached' });
 async function ask(scope, text) {
   await composer(scope).fill(text);
   await button(scope, 'Send message').click();
@@ -22,14 +41,33 @@ const overflow = (page) => page.evaluate(() => document.documentElement.scrollWi
 const findRequest = (mock, text) => mock.requests.find((r) => r.messages.at(-1).content.includes(text));
 
 export const scenarios = {
-  'OpenRouter-kirjautuminen (PKCE)': {
-    async run({ page, context, mock, check, base }) {
-      await connect(page, base);
-      const q = mock.lastAuthQuery;
-      check('Haaste lähetetään S256-menetelmällä', q.code_challenge_method === 'S256' && q.code_challenge.length === 43);
-      check('Osoiterivi siivotaan paluun jälkeen', page.url() === `${base}/`);
-      const cookie = (await context.cookies()).find((c) => c.name === 'connect_session');
-      check('Avain on HttpOnly-evästeessä salattuna', cookie?.httpOnly === true && !cookie.value.includes('sk-or'));
+  'Logopalkki ja yhdistäminen': {
+    async run({ page, context, check, base, shot }) {
+      await page.goto(base);
+      check('Sovellus aukeaa suoraan chattiin', (await sees(composer(page))) && (await page.evaluate(() => document.activeElement?.tagName)) === 'TEXTAREA');
+      const logos = rail(page).getByRole('listitem');
+      check('Vasemmassa reunassa ovat Claude, ChatGPT ja Gemini', (await logos.allInnerTexts()).join() === 'Claude,ChatGPT,Gemini' && (await rail(page).boundingBox()).x === 0);
+      check('Yhdistämättömät kertovat sen', (await sees(railButton(page, 'Connect Claude'))) && (await sees(railButton(page, 'Connect ChatGPT'))) && (await sees(railButton(page, 'Connect Gemini'))));
+      await shot('aloitus-1440');
+
+      await railButton(page, 'Connect ChatGPT').click();
+      const dialog = page.getByRole('dialog', { name: 'Connect ChatGPT' });
+      const field = dialog.getByLabel('2. Paste the key here');
+      check('Avainkenttä peittää merkit', (await field.getAttribute('type')) === 'password');
+      check('Ohje vie OpenAI:n omalle avainsivulle', (await dialog.getByRole('link', { name: 'Open OpenAI' }).getAttribute('href')) === 'https://platform.openai.com/api-keys');
+      await page.waitForTimeout(300);
+      await shot('yhdistaminen-1440');
+      await pasteKey(page, 'gpt', KEYS.claude);
+      check('Toisen yrityksen avain hylätään', await sees(dialog.getByText('OpenAI doesn’t accept your key')));
+      await pasteKey(page, 'gpt', 'sk-proj-vaara-avain-000000');
+      check('Väärä avain hylätään', await sees(dialog.getByText('OpenAI doesn’t accept your key')));
+      await pasteKey(page, 'gpt');
+      check('Oikea avain yhdistyy', (await sees(page.getByText('ChatGPT connected', { exact: true }))) && (await sees(railButton(page, 'Chat with ChatGPT'))));
+      check('Chat vaihtuu yhdistettyyn tekoälyyn', await sees(page.getByRole('button', { name: /Selected: GPT-6\.2 Sol/ })));
+
+      const cookies = await context.cookies();
+      const cookie = cookies.find((c) => c.name === 'connect_key_gpt');
+      check('Avain on HttpOnly-evästeessä salattuna', cookies.length === 1 && cookie?.httpOnly === true && !cookie.value.includes('testiavain'));
       const stored = await page.evaluate(async () => {
         const dump = [JSON.stringify(localStorage), JSON.stringify(sessionStorage), document.cookie, document.documentElement.outerHTML];
         for (const { name } of await indexedDB.databases()) {
@@ -41,36 +79,39 @@ export const scenarios = {
         }
         return dump.join('');
       });
-      check('Avain ei ole selaimen muistissa eikä sivulla', !stored.includes('sk-or-v1'));
-      await page.getByRole('button', { name: /OpenRouter connected/ }).click();
-      check('Tilin tiedot näkyvät', (await sees(page.getByText('OpenRouter sign-in'))) && (await sees(page.getByText('$8.50').last())));
-      await button(page, 'Disconnect account').click();
-      check('Tilin irrottaminen toimii', await sees(page.getByText('Account disconnected from this app')));
-      check('Eväste poistuu', !(await context.cookies()).some((c) => c.name === 'connect_session'));
-      await page.goto(`${base}/api/auth/login`);
-      await page.click('#no');
-      check('Luvan kieltäminen kerrotaan', await sees(page.getByText('Connection canceled')));
-      await page.goto(`${base}/api/auth/callback?code=x&state=y`);
-      check('Vanha paluuosoite ei kelpaa', await sees(page.getByText('Sign-in timed out')));
+      check('Avain ei ole selaimen muistissa eikä sivulla', !stored.includes('testiavain'));
+
+      await railButton(page, 'Connect Gemini').click();
+      await pasteKey(page, 'gemini');
+      check('Toisen voi yhdistää rinnalle', (await sees(railButton(page, 'Chat with Gemini'))) && (await sees(page.getByRole('button', { name: /Selected: Gemini 4 Pro/ }))));
+      await page.waitForTimeout(500);
+      await page.reload();
+      check('Yhteydet säilyvät latauksen jälkeen', (await sees(railButton(page, 'Chat with ChatGPT'))) && (await sees(railButton(page, 'Chat with Gemini'))) && (await sees(railButton(page, 'Connect Claude'))));
+
+      await button(page, 'Gemini connected. Open connection details').click();
+      const details = page.getByRole('dialog', { name: 'Gemini is connected' });
+      check('Avaimesta näkyy vain loppu', (await sees(details.getByText('ends in 9012'))) && !(await page.content()).includes('Testiavain'));
+      await button(details, 'Disconnect Gemini').click();
+      check('Yhden irrottaminen ei koske muita', (await sees(page.getByText('Gemini disconnected'))) && (await sees(railButton(page, 'Chat with ChatGPT'))));
+      check('Eväste poistuu', (await context.cookies()).map((c) => c.name).join() === 'connect_key_gpt');
     },
   },
 
-  'Oma API-avain': {
-    async run({ page, check, base }) {
-      await page.goto(base);
-      await button(page.locator('header'), 'Connect OpenRouter').click();
-      await button(page, 'Use your own API key').click();
-      const field = page.getByLabel('OpenRouter API key');
-      check('Avainkenttä peittää merkit', (await field.getAttribute('type')) === 'password');
-      await field.fill('sk-or-v1-vaaraavain999');
-      await button(page, 'Connect with key').click();
-      check('Väärä avain hylätään selkeästi', await sees(page.getByText('This API key doesn’t work')));
-      await field.fill('sk-or-v1-testiavain1234');
-      await button(page, 'Connect with key').click();
-      check('Oikea avain yhdistyy', await sees(page.getByText('API key connected')));
-      await page.getByRole('button', { name: /OpenRouter connected/ }).click();
-      check('Tapa erottuu kirjautumisesta', await sees(page.getByText('Your own API key')));
-      check('Avaimesta näkyy vain loppu', (await sees(page.getByText('ends in 1234'))) && !(await page.content()).includes('testiavain1234'));
+  'Tekoälyn vaihto logosta': {
+    async run({ page, mock, check, base }) {
+      await openConnected(page, base);
+      await ask(page, 'LOGO-1 hei');
+      await settled(page);
+      await railButton(page, 'Chat with Gemini').click();
+      check('Aloitettu keskustelu jää talteen ja uusi avautuu', (await sees(page.getByText('What do you want to ask?'))) && (await sees(page.getByRole('list', { name: 'Chats' }).getByText('LOGO-1 hei'))));
+      check('Kohdistin on heti viestikentässä', await page.waitForFunction(() => document.activeElement?.tagName === 'TEXTAREA', null, { timeout: 2000 }).then(() => true, () => false));
+      await railButton(page, 'Chat with ChatGPT').click();
+      check('Tyhjässä chatissa vaihtuu vain tekoäly', (await sees(page.getByRole('button', { name: /Selected: GPT-6\.2 Sol/ }))) && (await page.getByRole('list', { name: 'Chats' }).getByRole('listitem').count()) === 2);
+      await ask(page, 'LOGO-2 hei');
+      await settled(page);
+      check('Viesti menee valitulle tekoälylle', findRequest(mock, 'LOGO-2').ai === 'gpt' && findRequest(mock, 'LOGO-2').messages.length === 1);
+      await railButton(page, 'Chat with ChatGPT').click();
+      check('Saman logon painaminen ei hylkää keskustelua', await sees(page.getByRole('article')));
     },
   },
 
@@ -78,10 +119,10 @@ export const scenarios = {
     async run({ page, mock, check, base }) {
       await page.goto(base);
       await ask(page, 'What is the capital of Finland?');
-      check('Ilman tiliä avautuu yhdistäminen', await sees(page.getByRole('dialog', { name: 'Connect OpenRouter' })));
-      await page.getByRole('link', { name: 'Connect OpenRouter' }).click();
-      await page.click('#ok');
-      check('Kirjoitettu viesti säilyy kirjautumisen yli', (await composer(page).inputValue()) === 'What is the capital of Finland?');
+      check('Ilman yhteyttä avautuu yhdistäminen', await sees(page.getByRole('dialog', { name: 'Connect Claude' })));
+      await pasteKey(page, 'claude');
+      await sees(railButton(page, 'Chat with Claude'));
+      check('Kirjoitettu viesti säilyy yhdistämisen yli', (await composer(page).inputValue()) === 'What is the capital of Finland?');
       await button(page, 'Send message').click();
       const answer = page.getByRole('article').last();
       await answer.locator('.answer').waitFor();
@@ -89,8 +130,8 @@ export const scenarios = {
       check('Pysäytyspainike näkyy vastauksen aikana', await sees(button(page, 'Stop answer')));
       await settled(page);
       check('Vastaus kasvaa reaaliajassa', early > 0 && (await answer.locator('.answer').innerText()).length > early);
-      check('Automaattisen valinnan toteutunut malli näkyy', (await sees(answer.getByText('Claude Haiku 5.5', { exact: true }))) && (await sees(answer.getByText('chosen automatically'))));
-      check('Aika ja hinta näkyvät', /\d\.\d s · \$0\.0012/.test(await answer.innerText()));
+      check('Vastanneen mallin nimi näkyy', await sees(answer.getByText('Claude Sonnet 5.6', { exact: true })));
+      check('Aika ja tokenit näkyvät', /\d\.\d s · 42 tokens/.test(await answer.innerText()));
       await ask(page, 'What about Sweden?');
       await page.getByRole('article').nth(1).waitFor();
       await settled(page.getByRole('article').nth(1));
@@ -133,45 +174,48 @@ export const scenarios = {
         const store = db.transaction('chats', 'readwrite').objectStore('chats');
         const all = await new Promise((r) => { const q = store.getAll(); q.onsuccess = () => r(q.result); });
         for (const chat of all) store.put({ ...chat, title: 'Uusi keskustelu' });
-        store.put({ ...all[0], id: 'vanha', title: 'Vanha aihe', messages: [{ id: 'm1', role: 'user', content: 'Moi', createdAt: 1 }] });
+        const old = { id: 'm2', role: 'assistant', model: 'openrouter/auto', actualModel: 'openai/gpt-5.9-sol-20260901', content: 'Vanha vastaus', status: 'done', error: null, startedAt: 1, ms: 900, cost: 0.0012 };
+        const failed = { ...old, id: 'm3', actualModel: null, content: '', status: 'error', error: { code: 'key_limit' } };
+        store.put({ ...all[0], id: 'vanha', title: 'Vanha aihe', model: '~anthropic/claude-sonnet-latest', messages: [{ id: 'm1', role: 'user', content: 'Moi', createdAt: 1 }, old, failed] });
         await new Promise((r) => (store.transaction.oncomplete = r));
         db.close();
       });
       await page.reload();
       check('Suomenkielisen version keskustelut säilyvät', (await sees(list.getByText('Vanha aihe'))) && (await sees(list.getByText('New chat'))) && (await list.getByText('Uusi keskustelu').count()) === 0);
+      await list.getByText('Vanha aihe').click();
+      check('OpenRouterin aikainen vastaus näkyy siististi', (await sees(page.getByText('GPT-5.9 Sol', { exact: true }))) && (await sees(page.getByText('Vanha vastaus'))) && (await sees(page.getByRole('alert'))));
+      await ask(page, 'VANHA jatko');
+      await settled(page);
+      check('Vanhaa keskustelua voi jatkaa', findRequest(mock, 'VANHA jatko').model === 'claude-sonnet-5-6' && findRequest(mock, 'VANHA jatko').messages.length === 3);
     },
   },
 
   'Mallivalikko': {
     async run({ page, check, base, shot }) {
-      await page.goto(base);
+      await openConnected(page, base, ['claude', 'gemini']);
       const trigger = page.locator('header').getByRole('button', { name: /Change the active chat’s model/ });
       await trigger.click();
       const dialog = page.getByRole('dialog', { name: 'Choose a model' });
-      check('Automaattinen valinta käyttää tunnistetta openrouter/auto', await sees(dialog.getByText('openrouter/auto', { exact: true })));
-      const rows = dialog.locator('button[aria-pressed]:has(.font-mono)');
-      const counts = {};
-      for (const group of ['Claude', 'GPT', 'Gemini']) {
-        await button(dialog, group).click();
-        await rows.first().waitFor();
-        counts[group] = await rows.count();
-      }
-      check(`Oikeat mallit OpenRouterista: ${JSON.stringify(counts)}`, Object.values(counts).every((n) => n > 5));
-      check('Eräajomalleja ei näytetä', !(await dialog.innerText()).includes(':batch'));
-      await button(dialog, 'Claude').click();
-      check('Hinta ja muisti näkyvät', /\$\d\.\d\d \/ \$\d+\.\d\d/.test(await rows.first().innerText()) && (await rows.first().innerText()).includes('Memory'));
+      const rows = dialog.locator('.overflow-y-auto button[aria-pressed]');
+      check('Clauden mallit, uusin ensin', (await rows.allInnerTexts()).map((t) => t.split('\n')[0]).join() === 'Claude Sonnet 5.6,Claude Opus 5.6,Claude Haiku 5.5,Claude Opus 4.8');
+      check('Muisti näkyy', (await rows.first().innerText()).includes('Reads up to 1M tokens'));
+      await page.waitForTimeout(300);
       await shot('mallivalikko-1440');
-      await dialog.getByLabel('Search models').fill('gemini flash');
-      await page.waitForTimeout(100);
-      const found = await rows.allInnerTexts();
-      check('Haku löytää mallit ryhmästä riippumatta', found.length > 0 && found.every((t) => /gemini/i.test(t) && /flash/i.test(t)));
-      const refreshed = page.waitForResponse((r) => r.url() === 'https://openrouter.ai/api/v1/models');
+      await button(dialog, 'Gemini').click();
+      check('Vain keskustelumallit näytetään', (await rows.count()) === 3);
+      await dialog.getByLabel('Search models').fill('flash');
+      check('Haku löytää mallit', await page.waitForFunction(() => document.querySelectorAll('dialog .overflow-y-auto button[aria-pressed]').length === 2).then(() => true, () => false));
+      await button(dialog, 'Claude').click();
+      const refreshed = page.waitForResponse((r) => r.url().endsWith('/api/models/claude'));
       await button(dialog, 'Refresh list').click();
       check('Listan voi päivittää', (await refreshed).ok());
-      const name = (await rows.first().locator('.truncate').first().innerText()).trim();
-      await rows.first().click();
-      check('Valinta vaihtuu yläpalkkiin', (await trigger.innerText()).includes(name));
-      await page.keyboard.press('Tab');
+      await rows.nth(1).click();
+      check('Valinta vaihtuu yläpalkkiin', (await trigger.innerText()).includes('Claude Opus 5.6'));
+      await trigger.click();
+      await button(dialog, 'ChatGPT').click();
+      await button(dialog, 'Connect ChatGPT').click();
+      check('Yhdistämättömän voi yhdistää suoraan valikosta', await sees(page.getByRole('dialog', { name: 'Connect ChatGPT' })));
+      await page.keyboard.press('Escape');
       await trigger.click();
       await page.keyboard.press('Escape');
       check('Valikko sulkeutuu Esc-näppäimellä', await gone(dialog));
@@ -180,11 +224,12 @@ export const scenarios = {
 
   'Kolme chattia rinnakkain': {
     async run({ page, mock, check, base, shot }) {
-      await connect(page, base);
-      await page.getByRole('button', { name: /Open Claude, GPT and Gemini side by side/ }).click();
+      await openConnected(page, base);
       const panels = page.locator('main section');
+      await button(page, 'Open side by side').click();
+      await button(page, 'Open side by side').click();
       await panels.nth(2).waitFor();
-      check('Kolme paneelia aukeaa', (await panels.count()) === 3);
+      check('Kolme paneelia aukeaa, jokaiselle eri tekoäly', (await panels.count()) === 3);
       await ask(panels.nth(0), 'RIN-A kerro kissoista [pitka]');
       await ask(panels.nth(1), 'RIN-B kerro koirista [keski]');
       await ask(panels.nth(2), 'RIN-C kerro linnuista [pitka]');
@@ -199,7 +244,7 @@ export const scenarios = {
       await page.waitForTimeout(500);
       const after = (await panels.nth(2).locator('.answer').innerText()).length;
       check('Muut jatkavat, kun yksi pysäytetään', after > before);
-      check('Pysäytys katkaisee pyynnön myös OpenRouteriin', findRequest(mock, 'RIN-A').aborted === true && !findRequest(mock, 'RIN-C').aborted);
+      check('Pysäytys katkaisee pyynnön myös yritykselle', findRequest(mock, 'RIN-A').aborted === true && !findRequest(mock, 'RIN-C').aborted);
       await settled(panels.nth(1));
       await shot('rinnakkain-1440');
       await ask(panels.nth(1), 'RIN-B2 jatko');
@@ -219,7 +264,7 @@ export const scenarios = {
   'Vertailu ja yhdistäminen': {
     async run({ page, context, mock, check, base, shot }) {
       await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-      await connect(page, base);
+      await openConnected(page, base);
       await button(page, 'Compare').click();
       const slots = page.getByRole('list', { name: 'Models to compare' });
       await slots.getByRole('listitem').nth(2).waitFor();
@@ -228,8 +273,8 @@ export const scenarios = {
       check('Malleja voi olla kaksi', (await slots.getByRole('button', { name: /^Change model/ }).count()) === 2 && (await button(slots, 'Remove model from comparison').count()) === 0);
       await button(slots, 'Add model').click();
       await slots.getByRole('button', { name: /^Change model 3/ }).click();
-      await page.getByRole('dialog').getByLabel('Search models').fill('claude opus latest');
-      await page.getByRole('dialog').locator('button[aria-pressed]:has(.font-mono)').first().click();
+      await page.getByRole('dialog').getByLabel('Search models').fill('claude opus');
+      await page.getByRole('dialog').getByRole('button', { name: /Claude Opus 5\.6/ }).click();
       await shot('vertailu-lomake-1440');
       await page.getByRole('textbox', { name: 'Type a question for all models' }).fill('CMP what is the capital of Finland?');
       await button(page, 'Ask all').click();
@@ -249,8 +294,8 @@ export const scenarios = {
       const merged = page.locator('section[aria-label="Combined answer"]');
       await button(merged, 'Copy combined answer').waitFor();
       check('Yhdistetty vastaus näkyy omana tuloksena', (await merged.innerText()).includes('Disagreements'));
-      const request = mock.requests.find((r) => r.messages[0].role === 'system' && r.messages[1].content.includes('CMP what'));
-      check('Yhdistäjä saa vain valitut vastaukset', (request.messages[1].content.match(/<answer /g) ?? []).length === 2 && /same language as the user's question/.test(request.messages[0].content));
+      const request = mock.requests.find((r) => r.system && r.messages[0].content.includes('CMP what'));
+      check('Yhdistäjä saa vain valitut vastaukset', (request.messages[0].content.match(/<answer /g) ?? []).length === 2 && /same language as the user's question/.test(request.system));
       await button(merged, 'Copy combined answer').click();
       await sees(merged.getByText('Copied'));
       check('Kopiointi toimii', (await page.evaluate(() => navigator.clipboard.readText())).startsWith('The **capital** of Finland'));
@@ -263,28 +308,45 @@ export const scenarios = {
 
   'Virheilmoitukset': {
     async run({ page, context, mock, check, base, shot }) {
-      await connect(page, base);
+      await openConnected(page, base);
       const cases = [
-        ['402', 'Not enough OpenRouter credits'],
-        ['varattu', 'Your credits are briefly reserved for other answers'],
-        ['kuluraja', 'This key has reached its spending limit'],
-        ['404', 'This model isn’t available right now'],
-        ['429', 'The wait is about 12 seconds'],
-        ['kesken', 'This model isn’t available right now'],
-        ['katko', 'The answer was cut off'],
+        ['Claude', 'saldo', 'Your Anthropic account has no credits'],
+        ['Claude', 'kuluraja', 'You’ve reached your Anthropic spending limit'],
+        ['Claude', 'ruuhka', 'The wait is about 12 seconds'],
+        ['Claude', 'poissa', 'This model isn’t available right now'],
+        ['Claude', 'kesken', 'This model isn’t available right now'],
+        ['Claude', 'esto', 'The model won’t answer this message'],
+        ['ChatGPT', 'saldo', 'Your OpenAI account has no credits'],
+        ['ChatGPT', 'kielto', 'Your key can’t use this model'],
+        ['ChatGPT', 'pitkahistoria', 'This chat is too long for the model'],
+        ['ChatGPT', 'kesken', 'There’s a temporary problem with the service'],
+        ['ChatGPT', 'katko', 'The answer was cut off'],
+        ['Gemini', 'saldo', 'Your Google account has no credits'],
+        ['Gemini', 'ruuhka', 'The wait is about 12 seconds'],
+        ['Gemini', 'kesken', 'This model isn’t available right now'],
       ];
-      for (const [trigger, text] of cases) {
+      for (const [name, trigger, text] of cases) {
         await button(page, 'New chat').first().click();
+        await railButton(page, `Chat with ${name}`).click();
         await ask(page, `Kokeilu [${trigger}]`);
-        check(`${trigger}: "${text}"`, await sees(page.getByRole('alert').getByText(text)));
-        if (trigger === '402') await shot('virhe-1440');
-        if (trigger === 'kesken' || trigger === 'katko') check(`${trigger}: jo tullut teksti säilyy`, (await page.locator('.answer').innerText()).startsWith('Answer from'));
+        check(`${name} ${trigger}: "${text}"`, await sees(page.getByRole('alert').getByText(text)));
+        if (name === 'Claude' && trigger === 'saldo') {
+          check('Saldo-ohje vie Anthropicin sivulle', (await page.getByRole('link', { name: 'Open Anthropic billing' }).getAttribute('href')) === 'https://platform.claude.com/spending/billing');
+          await shot('virhe-1440');
+        }
+        if (trigger === 'kesken' || trigger === 'katko') check(`${name} ${trigger}: jo tullut teksti säilyy`, (await page.locator('.answer').innerText()).startsWith('Answer from'));
       }
-      const before = mock.requests.filter((r) => r.messages.at(-1).content === 'Kokeilu [katko]').length;
+      const count = () => mock.requests.filter((r) => r.messages.at(-1).content === 'Kokeilu [kesken]').length;
+      const before = count();
       await button(page.getByRole('alert'), 'Try again').click();
-      await gone(page.getByRole('alert'));
-      await sees(page.getByRole('alert'));
-      check('Yritä uudelleen lähettää pyynnön', mock.requests.filter((r) => r.messages.at(-1).content === 'Kokeilu [katko]').length === before + 1);
+      await page.waitForTimeout(700);
+      check('Yritä uudelleen lähettää pyynnön', (await sees(page.getByRole('alert'))) && count() === before + 1);
+
+      await button(page, 'New chat').first().click();
+      await railButton(page, 'Chat with Claude').click();
+      await ask(page, 'Varamalli [vara]');
+      await settled(page);
+      check('Varamallin vastaus kerrotaan', (await sees(page.getByText('Claude Sonnet 5', { exact: true }))) && (await sees(page.getByText('instead of Claude Sonnet 5.6'))));
 
       await button(page, 'New chat').first().click();
       await context.setOffline(true);
@@ -295,17 +357,17 @@ export const scenarios = {
       await settled(page);
       check('Verkon palattua sama viesti onnistuu', true);
 
-      await ask(page, 'Vanhentunut [401]');
-      check('Vanhentunut kirjautuminen', await sees(page.getByRole('alert').getByText('Your sign-in has expired')));
-      check('Yläpalkki tarjoaa uudelleenkirjautumista', await sees(button(page.locator('header'), 'Reconnect')));
-      await button(page.getByRole('alert'), 'Connect OpenRouter').click();
-      await page.getByRole('link', { name: 'Connect OpenRouter' }).click();
-      await page.click('#ok');
-      check('Uudelleenkirjautuminen onnistuu', await sees(page.getByText('OpenRouter is connected')));
+      await ask(page, 'Poistettu avain [avain]');
+      check('Avain, jota ei enää hyväksytä', await sees(page.getByRole('alert').getByText('Anthropic doesn’t accept your key')));
+      check('Logo ja yläpalkki pyytävät yhdistämään uudelleen', (await sees(railButton(page, 'Reconnect Claude'))) && (await sees(button(page.locator('header'), 'Reconnect Claude'))) && (await sees(railButton(page, 'Chat with ChatGPT'))));
+      await button(page.getByRole('alert'), 'Connect Claude').click();
+      await pasteKey(page, 'claude');
+      check('Uudelleen yhdistäminen onnistuu ja keskustelu säilyy', (await sees(railButton(page, 'Chat with Claude'))) && (await sees(page.getByText('Ilman verkkoa').last())));
 
-      await page.route('**/api/auth/status', (r) => r.fulfill({ json: { connected: false, reason: 'session_expired' } }));
-      await page.reload();
-      check('Vanhentuminen huomataan myös sivua avattaessa', await sees(button(page.locator('header'), 'Reconnect')));
+      await context.clearCookies();
+      await ask(page, 'Eväste poistettu');
+      check('Kadonnut yhteys kerrotaan', await sees(page.getByRole('alert').getByText('Claude isn’t connected')));
+      check('Logo näyttää, ettei yhteyttä ole', await sees(railButton(page, 'Connect Claude')));
     },
   },
 
@@ -325,7 +387,7 @@ export const scenarios = {
         delete window.SpeechRecognition;
         delete window.webkitSpeechRecognition;
       });
-      await connect(page, base);
+      await openConnected(page, base);
       await button(page, 'Dictate message').click();
       check('Puuttuva puheentunnistus kerrotaan', await sees(page.getByText('Your browser doesn’t support speech recognition')));
 
@@ -380,7 +442,7 @@ export const scenarios = {
 
   'Vastauksen turvallinen näyttäminen': {
     async run({ page, check, base, shot }) {
-      await connect(page, base);
+      await openConnected(page, base);
       await ask(page, 'Näytä muotoilu [md]');
       await settled(page);
       check('Otsikot, koodi ja taulukot muotoillaan', (await page.locator('.answer h1').count()) === 1 && (await page.locator('.answer pre code').count()) === 1 && (await page.locator('.answer table').count()) === 1);
@@ -394,10 +456,13 @@ export const scenarios = {
     async run({ page, check, base, shot }) {
       await page.goto(base);
       await page.getByText('What do you want to ask?').waitFor();
-      check('Aloitus mahtuu ruudulle', (await overflow(page)) <= 0);
+      check('Aloitus ja logopalkki mahtuvat ruudulle', (await overflow(page)) <= 0 && (await sees(railButton(page, 'Connect Gemini'))));
       await shot('aloitus-375');
-      await connect(page, base);
-      await page.waitForTimeout(4300);
+      await railButton(page, 'Connect Claude').click();
+      await page.waitForTimeout(350);
+      check('Yhdistämisikkuna mahtuu', (await overflow(page)) <= 0);
+      await shot('yhdistaminen-375');
+      await openConnected(page, base);
       await ask(page, 'Kerro Helsingistä [md]');
       await settled(page);
       check('Vastaus, koodi ja taulukko mahtuvat', (await overflow(page)) <= 0);
@@ -407,9 +472,11 @@ export const scenarios = {
       await page.waitForTimeout(300);
       await shot('valikko-375');
       await button(page, 'New chat').first().click();
-      await page.getByRole('button', { name: /Open Claude, GPT and Gemini side by side/ }).click();
+      await button(page, 'Open side by side').click();
+      await button(page, 'Open side by side').click();
       const tabs = page.getByRole('group', { name: 'Open chats' }).getByRole('button');
       check('Chatit vaihtuvat välilehdistä', (await tabs.count()) === 3);
+      await tabs.nth(0).click();
       const panel = page.locator('main section:visible');
       await ask(panel, 'PUH-1 [pitka]');
       await tabs.nth(1).click();
@@ -444,7 +511,7 @@ export const scenarios = {
 
   'Teema ja 1440 px': {
     async run({ page, check, base, shot }) {
-      await connect(page, base);
+      await openConnected(page, base);
       const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
       const dark = await background();
       check('Nimi on Connect AI', (await page.title()).startsWith('Connect AI') && (await page.getByText('Connect AI', { exact: true }).filter({ visible: true }).count()) === 1);

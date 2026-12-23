@@ -1,6 +1,6 @@
 /** Sama palvelinosa Netlify Edge Functions -ympäristössä. */
 import type { Config } from '@netlify/edge-functions';
-import { createApp } from '../../server/app.ts';
+import { createApp } from './app.ts';
 
 declare const Netlify: { env: { get(name: string): string | undefined } };
 

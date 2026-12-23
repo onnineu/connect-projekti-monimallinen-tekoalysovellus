@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { Chat, Comparison, ModelInfo } from './types.ts';
+import type { ModelInfo } from '../../shared/ais.ts';
+import type { Chat, Comparison } from './types.ts';
 
 interface ConnectDB extends DBSchema {
   chats: { key: string; value: Chat };

@@ -1,12 +1,30 @@
 # Connect AI
 
-Claude, GPT ja Gemini samassa sovelluksessa. Käyttöliittymä on englanniksi, ja malleille voi kirjoittaa millä tahansa kielellä. Keskustele mallien kanssa rinnakkain, vertaa vastauksia ja yhdistä ne yhdeksi. Jokainen käyttäjä yhdistää oman OpenRouter-tilinsä ja maksaa vain omasta käytöstään.
+Claude, ChatGPT ja Gemini samassa sovelluksessa. Keskustele niiden kanssa rinnakkain, vertaa vastauksia ja yhdistä ne yhdeksi. Käyttöliittymä on englanniksi, ja tekoälyille voi kirjoittaa millä tahansa kielellä. Jokainen käyttäjä yhdistää omat avaimensa ja maksaa vain omasta käytöstään.
 
-![Yhdistetty vastaus ja kolmen mallin vertailu](docs/yhdistetty-1440.png)
+![Kolme tekoälyä rinnakkain](docs/rinnakkain-1440.png)
 
-*Kuvien vastaukset, hinnat ja saldo ovat testipalvelimen esimerkkejä. Lisää kuvia on kansiossa `docs`.*
+*Kuvien vastaukset ovat testipalvelimen esimerkkejä. Lisää kuvia on kansiossa `docs`.*
 
 Julkaistu versio: <https://connect-tekoaly.netlify.app>
+
+## Tekoälyn yhdistäminen
+
+Sovellus aukeaa suoraan chattiin. Vasemmassa reunassa ovat Clauden, ChatGPT:n ja Geminin logot.
+
+1. Paina logoa.
+2. Luo avain yrityksen omalla sivulla. Ikkunassa on suora linkki.
+3. Liitä avain ja paina *Connect*.
+
+| Tekoäly | Avain luodaan täällä | Maksaminen |
+|---|---|---|
+| Claude | [Anthropic](https://platform.claude.com/keys/api-keys) | Käytön mukaan. Claude Pro -tilaus ei kata tätä. |
+| ChatGPT | [OpenAI](https://platform.openai.com/api-keys) | Käytön mukaan. ChatGPT Plus -tilaus ei kata tätä. |
+| Gemini | [Google AI Studio](https://aistudio.google.com/app/apikey) | Käytön mukaan. Googlen ehdot vaativat 18 vuoden iän. |
+
+Kun tekoäly on yhdistetty, logossa on vihreä piste, ja logon painaminen aloittaa chatin sen kanssa. Yhteyden voi irrottaa yläkulman painikkeesta *Connected*. Avain on silti voimassa, kunnes poistat sen yrityksen sivulla.
+
+**Miksi avain eikä kirjautuminen?** Yritykset eivät anna tällaisen verkkosivun käyttää henkilön omaa Claude-, ChatGPT- tai Gemini-tiliä. API-avain on niiden tarjoama tapa.
 
 ## Käynnistys
 
@@ -27,36 +45,29 @@ npm start              # avaa http://localhost:8787
 
 ### Netlify
 
-Asetukset ovat valmiina tiedostossa `netlify.toml`. Lisää projektille ympäristömuuttuja `APP_SECRET` (vähintään 32 satunnaista merkkiä). Jos vaihdat sen, kaikki käyttäjät yhdistävät tilinsä uudelleen.
+Asetukset ovat valmiina tiedostossa `netlify.toml`. Lisää projektille ympäristömuuttuja `APP_SECRET` (vähintään 32 satunnaista merkkiä). Jos vaihdat sen, kaikki käyttäjät yhdistävät tekoälynsä uudelleen.
 
-## OpenRouterin yhdistäminen
+## Miten avaimet ja keskustelut käsitellään
 
-**Kirjautumalla (suositus).** Paina *Connect OpenRouter*, kirjaudu OpenRouterin sivulla ja hyväksy lupa. Samalla voit asettaa kulurajan ja voimassaolon. Oletus on 90 päivää.
-
-**Omalla API-avaimella.** Luo avain osoitteessa <https://openrouter.ai/settings/keys>, paina *Use your own API key* ja liitä avain.
-
-Tilin voi irrottaa yläkulman tilavalikosta. Avain jää silti OpenRouteriin, kunnes poistat sen siellä. Valikossa on suora linkki.
-
-## Miten avain ja keskustelut käsitellään
-
-- OpenRouterin kirjautuminen (OAuth PKCE S256) palauttaa API-avaimen. Se salataan AES-256-GCM:llä HttpOnly-evästeeseen, jota sivun JavaScript ei voi lukea. Palvelimella ei ole tietokantaa eikä omaa avainta.
-- Viestit kulkevat palvelinosan läpi OpenRouteriin. Niitä ei tallenneta eikä kirjata lokiin.
+- Jokainen avain salataan AES-256-GCM:llä omaan HttpOnly-evästeeseensä, jota sivun JavaScript ei voi lukea. Palvelimella ei ole tietokantaa eikä omia avaimia.
+- Viestit kulkevat palvelinosan läpi suoraan valitulle yritykselle. Palvelinosa ei tallenna niitä eikä kirjaa niitä lokiin. Yrityksillä on omat ehtonsa niiden käsittelystä.
 - Keskustelut ja vertailut ovat vain selaimen IndexedDB:ssä. Selaintietojen tyhjennys poistaa ne.
-- Mallilista haetaan selaimesta suoraan OpenRouterin julkisesta rajapinnasta.
+- Mallilistat haetaan yrityksiltä käyttäjän omalla avaimella.
 
 ## Rakenne
 
 | Kansio | Sisältö |
 |---|---|
-| `src/components` | Käyttöliittymän osat |
-| `src/store` | Sovelluksen tila: yhteys, mallit, chatit, vertailu, puhe |
-| `src/lib` | Striimaus, mallilista, tallennus, virhetekstit |
-| `server` | Kirjautuminen ja vastausten välitys (Hono) |
-| `shared` | Palvelimen ja selaimen yhteinen virheiden tulkinta |
-| `netlify/edge-functions` | Sama palvelinosa Netlifyssa |
+| `src/components` | Käyttöliittymän osat, esimerkiksi logopalkki `AiRail.tsx` |
+| `src/store` | Sovelluksen tila: yhteydet, mallit, chatit, vertailu, puhe |
+| `src/lib` | Striimaus, mallien valinta, tallennus, virhetekstit |
+| `server` | Avainten käsittely ja vastausten välitys (Hono) |
+| `shared` | Palvelimen ja selaimen yhteiset tekoälyt ja virheiden tulkinta |
 | `tests` | Yksikkö- ja selaintestit |
 
-Uuden malliryhmän voi lisätä tiedostossa `src/lib/models.ts` (`CATEGORIES` ja `categoryOf`).
+`npm run build` kokoaa palvelinosan Netlifya varten yhdeksi tiedostoksi `dist-edge/api.js`.
+
+**Uuden tekoälyn lisääminen:** lisää se ensin tiedostoon `shared/ais.ts` ja aja `npm run typecheck`, joka näyttää osan täydennettävistä kohdista. Käy lisäksi läpi `server/providers.ts` (osoite, avaimen muoto, pyyntö), `server/models.ts` (mallilista), `src/lib/streamFormats.ts` (vastauksen luku) ja `src/components/AiLogo.tsx` (logo).
 
 ## Testit
 
@@ -66,13 +77,16 @@ npm test                          # yksikkötestit
 npm run build && npm run test:e2e # selaintestit, vaatii Playwrightin
 ```
 
-Selaintesteissä mallilista on oikea, mutta kirjautuminen ja vastaukset tulevat testipalvelimelta `tests/e2e/mock-openrouter.mjs`.
+Selaintesteissä Clauden, ChatGPT:n ja Geminin tilalla on testipalvelin `tests/e2e/mock-providers.mjs`.
 
 ## Tunnetut rajoitukset
 
-- **Pysäytys ja hinta:** pysäytys katkaisee laskutuksen OpenAI:lla ja Anthropicilla, mutta [ei Googlella](https://openrouter.ai/docs/api/reference/streaming). Pysäytetty Gemini-vastaus voi maksaa täyden hinnan.
+- **Hinnat:** yritykset eivät kerro hintaa vastauksen mukana, joten sovellus näyttää vain ajan ja tokenit. Kulut näkyvät yritysten omilla sivuilla.
+- **Pysäytetty vastaus** voi silti maksaa.
+- **Clauden varamalli:** jos Clauden suojaus estää viestin, Anthropic voi antaa vastauksen toisella Claude-mallilla. Sovellus näyttää silloin tekstin *instead of* ja valitun mallin nimen.
 - **Puheentunnistus** käyttää selaimen kieltä ja riippuu selaimesta. Osa selaimista lähettää äänen omaan verkkopalveluunsa.
 - **Ääneen lukeminen** valitsee äänen vastauksen kielen mukaan. Laitteessa tai selaimessa on oltava ääni sille kielelle. Kieli arvataan kirjaimista, englannin yleisistä sanoista ja selaimen kielistä, joten se voi joskus mennä väärin.
-- **Saldo** näkyy vain, jos OpenRouter antaa sen kyseiselle avaimelle.
 - Keskustelut eivät siirry laitteiden välillä.
 - **Netlifyn oma skripti:** ilmaistaso lisää sivulle skriptin, jonka sivun suojausasetus (CSP) estää osittain. Siksi selaimen konsolissa näkyy yksi virhe. Se ei vaikuta sovelluksen toimintaan.
+
+Tekoälyjen logot: [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT). Tavaramerkit kuuluvat omistajilleen.

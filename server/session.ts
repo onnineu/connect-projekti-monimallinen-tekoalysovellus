@@ -1,51 +1,40 @@
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import type { Ai } from '../shared/ais.ts';
 import { seal, unseal } from './crypto.ts';
 
-export type ConnectMethod = 'oauth' | 'api_key';
-
-export interface Session {
-  key: string;
-  method: ConnectMethod;
-}
-
-export interface PendingLogin {
-  verifier: string;
-  state: string;
-}
-
-export const SESSION_DAYS = 90;
-const SESSION_TTL = SESSION_DAYS * 24 * 60 * 60;
-/** OpenRouterin valtuutuskoodi vanhenee 10 minuutissa; kirjautumiseen itsessään annetaan hieman enemmän aikaa. */
-const LOGIN_TTL = 30 * 60;
+/** Yhteys pysyy vuoden, ellei käyttäjä katkaise sitä tai avain lakkaa toimimasta. */
+const KEY_TTL = 365 * 24 * 60 * 60;
+/** Evästeet ajalta, jolloin sovellus käytti OpenRouteria. */
+const OLD_COOKIES = ['connect_session', 'connect_login'];
 
 const isSecure = (origin: string) => origin.startsWith('https://');
 const cookieName = (origin: string, name: string) => (isSecure(origin) ? `__Host-${name}` : name);
+const keyCookie = (origin: string, ai: Ai) => cookieName(origin, `connect_key_${ai}`);
 
-/** HttpOnly: sivun JavaScript ei voi lukea evästettä. Lax: paluu OpenRouterista toimii, vieraiden sivujen POSTit eivät. */
-const cookieOptions = (origin: string, maxAge: number) =>
-  ({ path: '/', httpOnly: true, secure: isSecure(origin), sameSite: 'Lax', maxAge }) as const;
-
-export async function saveSession(c: Context, origin: string, secret: string, session: Session): Promise<void> {
-  setCookie(c, cookieName(origin, 'connect_session'), await seal(secret, 'session', session, SESSION_TTL), cookieOptions(origin, SESSION_TTL));
+/** Jokaisella tekoälyllä on oma evästeensä. HttpOnly: sivun JavaScript ei voi lukea sitä. */
+export async function saveKey(c: Context, origin: string, secret: string, ai: Ai, key: string): Promise<void> {
+  setCookie(c, keyCookie(origin, ai), await seal(secret, `key-${ai}`, { key }, KEY_TTL), {
+    path: '/',
+    httpOnly: true,
+    secure: isSecure(origin),
+    sameSite: 'Strict',
+    maxAge: KEY_TTL,
+  });
 }
 
-export function readSession(c: Context, origin: string, secret: string): Promise<Session | null> {
-  return unseal<Session>(secret, 'session', getCookie(c, cookieName(origin, 'connect_session')));
+export async function readKey(c: Context, origin: string, secret: string, ai: Ai): Promise<string | null> {
+  return (await unseal<{ key: string }>(secret, `key-${ai}`, getCookie(c, keyCookie(origin, ai))))?.key ?? null;
 }
 
-export function clearSession(c: Context, origin: string): void {
-  deleteCookie(c, cookieName(origin, 'connect_session'), { path: '/', secure: isSecure(origin) });
+export function forgetKey(c: Context, origin: string, ai: Ai): void {
+  deleteCookie(c, keyCookie(origin, ai), { path: '/', secure: isSecure(origin) });
 }
 
-export async function saveLogin(c: Context, origin: string, secret: string, login: PendingLogin): Promise<void> {
-  setCookie(c, cookieName(origin, 'connect_login'), await seal(secret, 'login', login, LOGIN_TTL), cookieOptions(origin, LOGIN_TTL));
-}
-
-/** Kirjautumistieto on kertakäyttöinen: se poistetaan aina luettaessa. */
-export async function takeLogin(c: Context, origin: string, secret: string): Promise<PendingLogin | null> {
-  const name = cookieName(origin, 'connect_login');
-  const login = await unseal<PendingLogin>(secret, 'login', getCookie(c, name));
-  deleteCookie(c, name, { path: '/', secure: isSecure(origin) });
-  return login;
+/** Poistaa selaimesta vanhan OpenRouter-avaimen, jota ei enää käytetä. */
+export function forgetOldSession(c: Context, origin: string): void {
+  for (const old of OLD_COOKIES) {
+    const name = cookieName(origin, old);
+    if (getCookie(c, name) !== undefined) deleteCookie(c, name, { path: '/', secure: isSecure(origin) });
+  }
 }

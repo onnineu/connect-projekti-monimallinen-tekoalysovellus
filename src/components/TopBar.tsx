@@ -1,20 +1,23 @@
-import { Columns2, Link2, Menu as MenuIcon, TriangleAlert } from 'lucide-react';
-import { formatMoney } from '../lib/format.ts';
-import { useAuth } from '../store/auth.ts';
+import { Columns2, TriangleAlert } from 'lucide-react';
+import { aiOf } from '../../shared/ais.ts';
+import { AI_INFO } from '../lib/ais.ts';
+import { useAuth, useConnection, useCurrentModel } from '../store/auth.ts';
 import { isStreaming, MAX_PANELS, useChats } from '../store/chats.ts';
 import { useUi } from '../store/ui.ts';
-import { IconButton } from './Button.tsx';
 import { ModelButton } from './ModelButton.tsx';
 
 export function TopBar() {
   const view = useUi((s) => s.view);
   return (
     <header className="flex h-14 shrink-0 items-center gap-1.5 border-b border-line px-2 sm:px-3">
-      <IconButton label="Open menu" className="lg:hidden" onClick={() => useUi.getState().setSidebar(true)}>
-        <MenuIcon size={20} />
-      </IconButton>
-      {view === 'chat' ? <ChatControls /> : <h1 className="flex-1 px-2 font-semibold">Compare models</h1>}
-      <ConnectionButton />
+      {view === 'chat' ? (
+        <>
+          <ChatControls />
+          <ConnectionButton />
+        </>
+      ) : (
+        <h1 className="flex-1 px-2 font-semibold">Compare models</h1>
+      )}
     </header>
   );
 }
@@ -53,29 +56,31 @@ function ChatControls() {
   );
 }
 
+/** Aktiivisen chatin tekoälyn yhteys. Tästä pääsee myös irrottamaan sen. */
 function ConnectionButton() {
-  const { phase, status } = useAuth();
-  const open = () => useUi.getState().setConnect(true);
+  const model = useCurrentModel(useChats((s) => (s.active ? s.chats[s.active]?.model : '') ?? ''));
+  const ai = aiOf(model) ?? 'claude';
+  const { name } = AI_INFO[ai];
+  const connection = useConnection(ai);
+  const offline = useAuth((s) => s.phase === 'offline');
+  const open = () => useUi.getState().setConnect(ai);
 
-  if (phase === 'loading') return <span className="h-9 w-28 shrink-0 max-sm:w-9" />;
-
-  if (phase === 'connected') {
-    const money = status?.balance != null ? formatMoney(status.balance) : null;
+  if (connection === 'connected') {
     return (
       <button
         type="button"
         onClick={open}
-        aria-label={`OpenRouter connected${money ? `, balance ${money}` : ''}. Open account details`}
+        aria-label={`${name} connected. Open connection details`}
         className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg px-2.5 text-sm font-medium transition-colors hover:bg-raised"
       >
         <span className="size-2 rounded-full bg-ok" aria-hidden="true" />
         <span className="max-sm:hidden">Connected</span>
-        {money && <span className="text-soft tabular-nums max-sm:text-[13px]">{money}</span>}
       </button>
     );
   }
 
-  if (phase === 'offline') {
+  if (connection === 'unknown') {
+    if (!offline) return null;
     return (
       <button
         type="button"
@@ -92,10 +97,13 @@ function ConnectionButton() {
     <button
       type="button"
       onClick={open}
+      aria-label={`${connection === 'rejected' ? 'Reconnect' : 'Connect'} ${name}`}
       className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg bg-accent-fill px-3 text-sm font-medium text-white transition-[filter] hover:brightness-110"
     >
-      <Link2 size={16} aria-hidden="true" />
-      {phase === 'expired' ? 'Reconnect' : <span>Connect<span className="max-sm:hidden"> OpenRouter</span></span>}
+      <span>
+        {connection === 'rejected' ? 'Reconnect' : 'Connect'}
+        <span className="max-sm:hidden"> {name}</span>
+      </span>
     </button>
   );
 }

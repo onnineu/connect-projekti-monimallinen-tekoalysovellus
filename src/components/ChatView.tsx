@@ -1,14 +1,15 @@
-import { ArrowDown, ArrowRight, X } from 'lucide-react';
+import { ArrowDown, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { aiOf } from '../../shared/ais.ts';
 import { modelName } from '../lib/models.ts';
 import { useReveal } from '../lib/motion.ts';
 import type { Chat } from '../lib/types.ts';
-import { useAuth } from '../store/auth.ts';
+import { useConnection, useCurrentModel } from '../store/auth.ts';
 import { isStreaming, useChats } from '../store/chats.ts';
 import { useModels } from '../store/models.ts';
 import { useUi } from '../store/ui.ts';
 import { AnswerBlock } from './AnswerBlock.tsx';
-import { ModelMark, Wordmark } from './Brand.tsx';
+import { ModelMark } from './AiLogo.tsx';
 import { IconButton } from './Button.tsx';
 import { Composer } from './Composer.tsx';
 import { Menu } from './Menu.tsx';
@@ -22,6 +23,7 @@ export function ChatView() {
   const models = useModels((s) => s.models);
   const { setActive } = useChats.getState();
   const several = open.length > 1;
+  useEffect(focusMessage, []);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -35,7 +37,7 @@ export function ChatView() {
               onClick={() => setActive(id)}
               className={`flex h-8 max-w-44 shrink-0 items-center gap-2 rounded-lg px-2.5 text-[13px] font-medium ${id === active ? 'bg-raised text-ink' : 'text-soft'} ${isStreaming(chats[id]) ? 'animate-pulse' : ''}`}
             >
-              <ModelMark model={chats[id].model} size={10} />
+              <ModelMark model={chats[id].model} size={14} />
               <span className="truncate">{modelName(models, chats[id].model)}</span>
             </button>
           ))}
@@ -66,6 +68,7 @@ function ChatPanel({ chat, several, active }: { chat: Chat; several: boolean; ac
     <section
       ref={panel}
       aria-label={chat.title}
+      data-active-chat={active || undefined}
       onFocusCapture={() => setActive(chat.id)}
       onPointerDownCapture={() => setActive(chat.id)}
       className={`relative flex min-w-0 flex-1 flex-col ${several ? 'border-line not-first:border-l md:min-w-80' : ''} ${active ? '' : 'max-md:hidden'}`}
@@ -169,59 +172,32 @@ function useStickToEnd(chat: Chat) {
 
 function EmptyChat({ model, compact }: { model: string; compact: boolean }) {
   const models = useModels((s) => s.models);
-  const phase = useAuth((s) => s.phase);
-  const needsAccount = phase === 'disconnected' || phase === 'expired';
-
-  if (compact) {
-    return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
-        <ModelMark model={model} size={26} />
-        <p className="text-lg font-semibold">{modelName(models, model)}</p>
-        <p className="max-w-60 text-sm text-soft">This chat has its own model and its own history.</p>
-      </div>
-    );
-  }
+  const current = useCurrentModel(model);
+  const connection = useConnection(aiOf(current) ?? 'claude');
+  const name = modelName(models, current);
+  const missing = connection === 'none' || connection === 'rejected';
 
   return (
-    <div className="mx-auto flex min-h-full max-w-xl flex-col justify-center px-6 py-10">
-      {/* Leveällä näytöllä nimi on jo sivupalkissa. */}
-      <Wordmark className="mb-6 lg:hidden" />
-      <h1 className="text-[28px] leading-tight font-bold tracking-tight text-balance sm:text-4xl">What do you want to ask?</h1>
-      <p className="mt-3 text-soft sm:text-base">
-        Type a message below. You can switch models at the top at any time and keep the same chat going.
+    <div className="mx-auto flex h-full max-w-xl flex-col items-center justify-center px-6 py-10 text-center">
+      <ModelMark model={current} size={compact ? 32 : 44} />
+      {compact ? (
+        <p className="mt-4 text-lg font-semibold">{name}</p>
+      ) : (
+        <h1 className="mt-5 text-[26px] leading-tight font-bold tracking-tight text-balance sm:text-4xl">What do you want to ask?</h1>
+      )}
+      <p className="mt-2.5 text-soft sm:text-base">
+        {missing
+          ? `Press a logo on the left to connect Claude, ChatGPT or Gemini.`
+          : compact
+            ? 'This chat has its own model and its own history.'
+            : `${name} answers. Press a logo on the left to switch.`}
       </p>
-      <div className="mt-7 divide-y divide-line border-y border-line">
-        {needsAccount && (
-          <StartRow
-            title={phase === 'expired' ? 'Reconnect OpenRouter' : 'Connect OpenRouter'}
-            help="You need your own account to pay for using the models."
-            onClick={() => useUi.getState().setConnect(true)}
-          />
-        )}
-        <StartRow
-          title="Open Claude, GPT and Gemini side by side"
-          help="Three separate chats next to each other. Ask each one something different."
-          onClick={() => void useChats.getState().openTrio()}
-        />
-        <StartRow
-          title="Compare models with the same question"
-          help="Ask once, read the answers side by side and combine the best."
-          onClick={() => useUi.getState().setView('compare')}
-        />
-      </div>
     </div>
   );
 }
 
-function StartRow({ title, help, onClick }: { title: string; help: string; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} className="group flex w-full items-center gap-4 py-3.5 text-left">
-      <span className="min-w-0 flex-1">
-        <span className="block font-semibold group-hover:text-accent">{title}</span>
-        <span className="block text-sm text-soft">{help}</span>
-      </span>
-      <ArrowRight size={18} className="shrink-0 text-soft transition-transform group-hover:translate-x-0.5 group-hover:text-accent" aria-hidden="true" />
-    </button>
-  );
+/** Siirtää kohdistimen aktiivisen chatin viestikenttään. Kosketusnäytöllä se avaisi näppäimistön, joten siellä sitä ei tehdä. */
+export function focusMessage(): void {
+  if (window.matchMedia('(pointer: coarse)').matches) return;
+  requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-active-chat] textarea')?.focus());
 }
-

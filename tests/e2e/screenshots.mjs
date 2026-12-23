@@ -2,7 +2,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { startMock } from './mock-openrouter.mjs';
+import { KEYS, startMock } from './mock-providers.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const MOCK_PORT = 20000 + (process.pid % 10000);
@@ -13,7 +13,7 @@ mkdirSync(docs, { recursive: true });
 
 const mock = await startMock(MOCK_PORT);
 const server = spawn('npx', ['tsx', 'server/node.ts'], {
-  env: { ...process.env, PORT: String(PORT), APP_SECRET: 'kuvakaappaus-kuvakaappaus-123456', OPENROUTER_URL: `http://127.0.0.1:${MOCK_PORT}`, NODE_ENV: 'production' },
+  env: { ...process.env, PORT: String(PORT), APP_SECRET: 'kuvakaappaus-kuvakaappaus-123456', TEST_PROVIDER_URL: `http://127.0.0.1:${MOCK_PORT}`, NODE_ENV: 'production' },
   stdio: 'inherit',
   detached: true,
 });
@@ -39,13 +39,20 @@ try {
       await page.goto(BASE);
       await page.getByText('What do you want to ask?').waitFor();
       await shot('aloitus');
-      await page.getByRole('button', { name: /^Connect( OpenRouter)?$/ }).first().click();
-      await shot('yhdistaminen');
-      await page.getByRole('link', { name: 'Connect OpenRouter' }).click();
-      await page.click('#ok');
-      await click('Close notification');
+      const names = { claude: 'Claude', gpt: 'ChatGPT', gemini: 'Gemini' };
+      for (const [ai, name] of Object.entries(names)) {
+        await click(`Connect ${name}`, page.getByRole('navigation', { name: 'AIs' }));
+        if (ai === 'claude') await shot('yhdistaminen');
+        const dialog = page.getByRole('dialog', { name: `Connect ${name}` });
+        await dialog.getByLabel('2. Paste the key here').fill(KEYS[ai]);
+        await click(`Connect ${name}`, dialog);
+        await page.getByRole('button', { name: `Chat with ${name}`, exact: true }).waitFor();
+      }
+      await click('Chat with Claude');
+      await page.waitForFunction(() => !document.querySelector('[aria-label="Close notification"]')); // Ilmoitukset sulkeutuvat itse.
 
-      await page.getByRole('button', { name: /Open Claude, GPT and Gemini side by side/ }).click();
+      await click('Open side by side');
+      await click('Open side by side');
       const panels = page.locator('main section');
       await panels.nth(2).waitFor({ state: 'attached' });
       for (const i of [0, 1, 2]) {

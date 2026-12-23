@@ -20,16 +20,6 @@ export function randomToken(byteLength = 32): string {
   return toBase64Url(crypto.getRandomValues(new Uint8Array(byteLength)));
 }
 
-/** PKCE S256: code_challenge = base64url(SHA-256(code_verifier)) */
-export async function createChallenge(verifier: string): Promise<string> {
-  return toBase64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(verifier))));
-}
-
-export async function sha256Hex(value: string): Promise<string> {
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value)));
-  return Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-
 async function deriveKey(secret: string, purpose: string): Promise<CryptoKey> {
   const material = await crypto.subtle.importKey('raw', encoder.encode(secret), 'HKDF', false, ['deriveKey']);
   return crypto.subtle.deriveKey(
@@ -41,7 +31,7 @@ async function deriveKey(secret: string, purpose: string): Promise<CryptoKey> {
   );
 }
 
-/** Salaa tiedot AES-256-GCM:llä. Käyttötarkoitus sitoo tuloksen: kirjautumisevästettä ei voi käyttää istuntona. */
+/** Salaa tiedot AES-256-GCM:llä. Käyttötarkoitus sitoo tuloksen: yhden tekoälyn avainta ei voi käyttää toisen avaimena. */
 export async function seal(secret: string, purpose: string, data: object, ttlSeconds: number): Promise<string> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const body = encoder.encode(JSON.stringify({ data, exp: Date.now() + ttlSeconds * 1000 }));

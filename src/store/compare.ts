@@ -1,11 +1,12 @@
 import { create } from 'zustand';
+import { AIS, aiOf } from '../../shared/ais.ts';
 import { newAnswer, runAnswer, settleAnswer } from '../lib/answer.ts';
 import { cancelSave, db, saveSoon } from '../lib/db.ts';
 import { titleFrom } from '../lib/format.ts';
 import { mergeMessages } from '../lib/mergePrompt.ts';
-import { AUTO_MODEL, defaultModel, modelName } from '../lib/models.ts';
-import type { Answer, Category, CompareAnswer, Comparison } from '../lib/types.ts';
-import { ensureConnected, noteAnswer } from './auth.ts';
+import { anyModel, modelName, nextAi } from '../lib/models.ts';
+import type { Answer, CompareAnswer, Comparison } from '../lib/types.ts';
+import { connectedAis, currentModel, ensureReady, noteError, questionFor } from './auth.ts';
 import { useModels } from './models.ts';
 import { readSetting, writeSetting } from './ui.ts';
 
@@ -18,10 +19,9 @@ interface CompareState {
   current: string | null;
   question: string;
   models: string[];
-  mergeModel: string;
+  /** null = käytetään ensimmäistä yhdistettyä tekoälyä. */
+  mergeModel: string | null;
   init: () => Promise<void>;
-  /** Täyttää oletusmallit, kun mallilista on ladattu. */
-  fillModels: () => void;
   setQuestion: (question: string) => void;
   setModelAt: (index: number, model: string) => void;
   addModel: () => void;
@@ -62,16 +62,11 @@ export const useCompare = create<CompareState>()((set, get) => {
     const abort = new AbortController();
     running.set(answer.id, abort);
     const question = get().comparisons[id]?.question ?? '';
-    let failure: Answer['error'] = null;
-    await runAnswer(
-      { model: answer.model, messages: [{ role: 'user', content: question }], sessionId: answer.id, signal: abort.signal },
-      (change) => {
-        failure = change.error ?? failure;
-        patchAnswer(id, answer.id, change);
-      },
+    const failure = await runAnswer(questionFor(answer.model, [{ role: 'user', content: question }]), abort.signal, (change) =>
+      patchAnswer(id, answer.id, change),
     );
     if (running.get(answer.id) === abort) running.delete(answer.id);
-    noteAnswer(failure);
+    noteError(aiOf(answer.model), failure);
   };
 
   const stopAll = (comparison: Comparison) => {
@@ -83,8 +78,8 @@ export const useCompare = create<CompareState>()((set, get) => {
     comparisons: {},
     current: readSetting('comparison'),
     question: '',
-    models: [],
-    mergeModel: readSetting('mergeModel') ?? AUTO_MODEL,
+    models: AIS.map(anyModel),
+    mergeModel: readSetting('mergeModel'),
 
     init: async () => {
       const saved = await db()
@@ -97,17 +92,11 @@ export const useCompare = create<CompareState>()((set, get) => {
       set({ comparisons, current: current && comparisons[current] ? current : null });
     },
 
-    fillModels: () => {
-      if (get().models.length > 0) return;
-      const { models } = useModels.getState();
-      if (models.length === 0) return;
-      set({ models: (['claude', 'gpt', 'gemini'] satisfies Category[]).map((c) => defaultModel(models, c)) });
-    },
-
     setQuestion: (question) => set({ question }),
     setModelAt: (index, model) => set({ models: get().models.map((m, i) => (i === index ? model : m)) }),
     addModel: () => {
-      if (get().models.length < MAX_MODELS) set({ models: [...get().models, AUTO_MODEL] });
+      const { models } = get();
+      if (models.length < MAX_MODELS) set({ models: [...models, anyModel(nextAi(connectedAis(), models.map(aiOf)))] });
     },
     removeModelAt: (index) => {
       if (get().models.length > MIN_MODELS) set({ models: get().models.filter((_, i) => i !== index) });
@@ -128,8 +117,8 @@ export const useCompare = create<CompareState>()((set, get) => {
 
     run: () => {
       const question = get().question.trim();
-      const { models } = get();
-      if (!question || models.length < MIN_MODELS || !ensureConnected()) return;
+      const models = get().models.map(currentModel);
+      if (!question || !ensureReady(models)) return;
       const now = Date.now();
       const comparison: Comparison = {
         id: crypto.randomUUID(),
@@ -148,8 +137,9 @@ export const useCompare = create<CompareState>()((set, get) => {
 
     retry: (id, answerId, model) => {
       const answer = get().comparisons[id]?.answers.find((a) => a.id === answerId);
-      if (!answer || answer.status === 'streaming' || !ensureConnected()) return;
-      const fresh = { ...answer, ...newAnswer(model ?? answer.model), truncated: false };
+      const next = currentModel(model ?? answer?.model ?? '');
+      if (!answer || answer.status === 'streaming' || !ensureReady([next])) return;
+      const fresh = { ...answer, ...newAnswer(next), truncated: false };
       patchAnswer(id, answerId, fresh);
       void ask(id, fresh);
     },
@@ -163,29 +153,18 @@ export const useCompare = create<CompareState>()((set, get) => {
       const comparison = get().comparisons[id];
       if (!comparison || comparison.merged?.status === 'streaming') return;
       const chosen = comparison.answers.filter(mergeable);
-      if (chosen.length < 2 || !ensureConnected()) return;
+      const model = currentModel(get().mergeModel ?? '');
+      if (chosen.length < 2 || !ensureReady([model])) return;
 
       const { models } = useModels.getState();
-      const model = get().mergeModel;
       const abort = new AbortController();
       running.set(mergeKey(id), abort);
       update(id, (c) => ({ ...c, merged: newAnswer(model), updatedAt: Date.now() }));
 
-      let failure: Answer['error'] = null;
-      void runAnswer(
-        {
-          model,
-          messages: mergeMessages(
-            comparison.question,
-            chosen.map((a) => ({ name: modelName(models, a.actualModel ?? a.model), content: a.content })),
-          ),
-          signal: abort.signal,
-        },
-        (change) => {
-          failure = change.error ?? failure;
-          update(id, (c) => (c.merged ? { ...c, merged: { ...c.merged, ...change } } : c));
-        },
-      ).then(() => noteAnswer(failure));
+      const sources = chosen.map((a) => ({ name: modelName(models, a.actualModel ?? a.model), content: a.content }));
+      void runAnswer(questionFor(model, mergeMessages(comparison.question, sources)), abort.signal, (change) =>
+        update(id, (c) => (c.merged ? { ...c, merged: { ...c.merged, ...change } } : c)),
+      ).then((failure) => noteError(aiOf(model), failure));
     },
 
     stopMerge: (id) => running.get(mergeKey(id))?.abort(),

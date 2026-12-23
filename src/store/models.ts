@@ -1,64 +1,79 @@
 import { create } from 'zustand';
+import { AIS, type Ai, type ModelInfo } from '../../shared/ais.ts';
+import { getModels } from '../lib/api.ts';
 import { db } from '../lib/db.ts';
-import { fetchModels } from '../lib/models.ts';
-import type { ModelInfo } from '../lib/types.ts';
+
+interface ModelList {
+  models: ModelInfo[];
+  fetchedAt: number;
+}
 
 interface ModelsState {
+  lists: Partial<Record<Ai, ModelList>>;
+  /** Kaikkien yhdistettyjen tekoälyjen mallit. */
   models: ModelInfo[];
-  fetchedAt: number | null;
-  loading: boolean;
-  failed: boolean;
-  /** Näyttää ensin edellisen listan ja hakee sitten tuoreen. */
+  loading: Partial<Record<Ai, boolean>>;
+  /** Lukee edellisellä kerralla haetut listat selaimesta. */
   init: () => Promise<void>;
-  refresh: () => Promise<boolean>;
-  /** Palauttaa mallit ja odottaa tarvittaessa, että lista latautuu. Tyhjä lista = haku ei onnistunut. */
-  ensure: () => Promise<ModelInfo[]>;
+  put: (ai: Ai, models: ModelInfo[]) => void;
+  forget: (ai: Ai) => void;
+  /** Hakee tuoreen listan. Heittää ConnectErrorin, jos haku ei onnistu. */
+  refresh: (ai: Ai) => Promise<void>;
 }
 
 const MAX_AGE_MS = 60 * 60 * 1000;
-/** Vaihda, kun mallien tallennusmuoto tai sovelluksen antamat nimet muuttuvat. */
-const CACHE_KEY = 'models-en';
+const cacheKey = (ai: Ai) => `models-${ai}`;
+const flatten = (lists: ModelsState['lists']) => AIS.flatMap((ai) => lists[ai]?.models ?? []);
 
-/** Käynnissä oleva haku, jotta samaa listaa ei haeta kahdesti yhtä aikaa. */
-let pending: Promise<boolean> | null = null;
+export const isStale = (ai: Ai) => Date.now() - (useModels.getState().lists[ai]?.fetchedAt ?? 0) > MAX_AGE_MS;
 
-export const useModels = create<ModelsState>()((set, get) => ({
-  models: [],
-  fetchedAt: null,
-  loading: false,
-  failed: false,
+export const useModels = create<ModelsState>()((set, get) => {
+  const setList = (ai: Ai, list: ModelList | undefined) => {
+    const lists = { ...get().lists, [ai]: list };
+    set({ lists, models: flatten(lists) });
+  };
 
-  init: async () => {
-    const cached = await db()
-      .then((database) => database.get('cache', CACHE_KEY))
-      .catch(() => undefined);
-    if (cached) set({ models: cached.models, fetchedAt: cached.fetchedAt });
-    if (!cached || Date.now() - cached.fetchedAt > MAX_AGE_MS) await get().refresh();
-  },
+  return {
+    lists: {},
+    models: [],
+    loading: {},
 
-  refresh: () => {
-    pending ??= load(set).finally(() => (pending = null));
-    return pending;
-  },
+    init: async () => {
+      try {
+        const database = await db();
+        void database.delete('cache', 'models-en'); // OpenRouterin lista, jota ei enää käytetä.
+        for (const ai of AIS) {
+          const saved = await database.get('cache', cacheKey(ai));
+          if (saved && !get().lists[ai]) setList(ai, saved);
+        }
+      } catch {
+        /* Listat haetaan verkosta. */
+      }
+    },
 
-  ensure: async () => {
-    if (get().models.length === 0) await get().refresh();
-    return get().models;
-  },
-}));
+    put: (ai, models) => {
+      const list = { models, fetchedAt: Date.now() };
+      setList(ai, list);
+      db()
+        .then((database) => database.put('cache', list, cacheKey(ai)))
+        .catch(() => {});
+    },
 
-async function load(set: (state: Partial<ModelsState>) => void): Promise<boolean> {
-  set({ loading: true, failed: false });
-  try {
-    const models = await fetchModels(AbortSignal.timeout(20_000));
-    const fetchedAt = Date.now();
-    set({ models, fetchedAt, loading: false });
-    void db()
-      .then((database) => database.put('cache', { models, fetchedAt }, CACHE_KEY))
-      .catch(() => {});
-    return true;
-  } catch {
-    set({ loading: false, failed: true });
-    return false;
-  }
-}
+    forget: (ai) => {
+      setList(ai, undefined);
+      db()
+        .then((database) => database.delete('cache', cacheKey(ai)))
+        .catch(() => {});
+    },
+
+    refresh: async (ai) => {
+      if (get().loading[ai]) return;
+      set({ loading: { ...get().loading, [ai]: true } });
+      try {
+        get().put(ai, await getModels(ai));
+      } finally {
+        set({ loading: { ...get().loading, [ai]: false } });
+      }
+    },
+  };
+});

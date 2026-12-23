@@ -1,5 +1,5 @@
-import { ConnectError } from './api.ts';
-import { streamChat, type OutgoingMessage } from './stream.ts';
+import { toApiError } from './api.ts';
+import { streamChat, type Question } from './stream.ts';
 import type { Answer } from './types.ts';
 
 export const newAnswer = (model: string): Answer => ({
@@ -10,23 +10,29 @@ export const newAnswer = (model: string): Answer => ({
   error: null,
   startedAt: Date.now(),
   ms: null,
-  cost: null,
+  tokens: null,
 });
 
-/** Hakee yhden vastauksen ja kertoo sen vaiheista patch-kutsuilla. Ei koskaan heitä virhettä. */
+/** Hakee yhden vastauksen ja kertoo sen vaiheista patch-kutsuilla. Ei koskaan heitä virhettä. Palauttaa mahdollisen virheen. */
 export async function runAnswer(
-  options: { model: string; messages: OutgoingMessage[]; sessionId?: string; signal: AbortSignal },
+  question: Question,
+  signal: AbortSignal,
   patch: (change: Partial<Answer>) => void,
-): Promise<void> {
+): Promise<Answer['error']> {
   const started = performance.now();
   const elapsed = () => Math.round(performance.now() - started);
   try {
-    const result = await streamChat({ ...options, onUpdate: patch });
+    const result = await streamChat(question, signal, patch);
     patch({ ...result, status: 'done', ms: elapsed() });
   } catch (error) {
-    if (options.signal.aborted) patch({ status: 'stopped', ms: elapsed() });
-    else patch({ status: 'error', ms: elapsed(), error: error instanceof ConnectError ? error.detail : { code: 'server' } });
+    if (signal.aborted) patch({ status: 'stopped', ms: elapsed() });
+    else {
+      const detail = toApiError(error);
+      patch({ status: 'error', ms: elapsed(), error: detail });
+      return detail;
+    }
   }
+  return null;
 }
 
 /** Sivun sulkeminen katkaisee striimin, joten tallennettu "kesken"-tila tarkoittaa keskeytynyttä vastausta. */
