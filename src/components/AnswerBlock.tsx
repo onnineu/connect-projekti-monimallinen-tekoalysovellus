@@ -1,0 +1,164 @@
+import { Check, Copy, Pause, Play, RotateCcw, Square, Volume2 } from 'lucide-react';
+import { memo, useEffect, useState, type ReactNode } from 'react';
+import { formatMoney, formatSeconds } from '../lib/format.ts';
+import { AUTO_MODEL, findModel, modelName } from '../lib/models.ts';
+import type { Answer } from '../lib/types.ts';
+import { useCopy } from '../lib/useCopy.ts';
+import { useModels } from '../store/models.ts';
+import { useSpeech } from '../store/speech.ts';
+import { ModelMark } from './Brand.tsx';
+import { Button } from './Button.tsx';
+import { ErrorNotice } from './ErrorNotice.tsx';
+import { Markdown } from './Markdown.tsx';
+
+function useElapsed(answer: Answer): number | null {
+  const [now, setNow] = useState(Date.now);
+  const running = answer.status === 'streaming';
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => setNow(Date.now()), 100);
+    return () => clearInterval(timer);
+  }, [running]);
+  return running ? Math.max(0, now - answer.startedAt) : answer.ms;
+}
+
+/** Kertoo, mikä malli oikeasti vastasi. Jos pyyntö ohjautui toiselle mallille, sekin kerrotaan. */
+export function AnswerModel({ answer }: { answer: Answer }) {
+  const models = useModels((s) => s.models);
+  const actual = answer.actualModel;
+  const requested = findModel(models, answer.model);
+  const actualInfo = findModel(models, actual);
+  const rerouted = actual && actual !== answer.model && (!requested || actualInfo?.id !== requested.id);
+
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      <ModelMark model={actual ?? answer.model} />
+      <span className="min-w-0 truncate text-sm font-semibold" title={actual ?? answer.model}>
+        {modelName(models, rerouted ? actual : answer.model)}
+      </span>
+      {rerouted && (
+        <span className="shrink-0 text-[13px] text-soft">
+          {answer.model === AUTO_MODEL ? 'automaattisesti valittu' : ''}
+        </span>
+      )}
+    </div>
+  );
+}
+
+export function StopButton({ onStop, label }: { onStop: () => void; label: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onStop}
+      aria-label={label}
+      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-line px-2.5 text-[13px] font-medium hover:bg-raised"
+    >
+      <Square size={11} fill="currentColor" aria-hidden="true" />
+      Pysäytä
+    </button>
+  );
+}
+
+function SpeechControls({ id, text }: { id: string; text: string }) {
+  const playing = useSpeech((s) => s.playing === id);
+  const paused = useSpeech((s) => s.paused);
+  const { play, pause, resume, stop } = useSpeech.getState();
+
+  if (!playing) {
+    return (
+      <Button variant="quiet" onClick={() => void play(id, text)}>
+        <Volume2 size={15} aria-hidden="true" /> Kuuntele
+      </Button>
+    );
+  }
+  return (
+    <>
+      {paused ? (
+        <Button variant="quiet" onClick={resume}>
+          <Play size={14} aria-hidden="true" /> Jatka
+        </Button>
+      ) : (
+        <Button variant="quiet" onClick={pause}>
+          <Pause size={14} aria-hidden="true" /> Keskeytä
+        </Button>
+      )}
+      <Button variant="quiet" onClick={stop}>
+        <Square size={12} aria-hidden="true" /> Lopeta
+      </Button>
+    </>
+  );
+}
+
+interface Props {
+  id: string;
+  answer: Answer;
+  /** Näkyy otsikkorivin oikeassa reunassa, esimerkiksi pysäytyspainike. */
+  action?: ReactNode;
+  onRetry?: () => void;
+  onPickModel?: () => void;
+  copyLabel?: string;
+}
+
+/** Yksi vastaus: malli, sisältö, tila ja toiminnot. Käytössä chatissa, vertailussa ja yhdistämisessä. */
+export const AnswerBlock = memo(function AnswerBlock({ id, answer, action, onRetry, onPickModel, copyLabel = 'Kopioi' }: Props) {
+  const elapsed = useElapsed(answer);
+  const { copied, copy } = useCopy();
+  const streaming = answer.status === 'streaming';
+  const hasText = answer.content.trim().length > 0;
+
+  return (
+    <article aria-busy={streaming} className="relative min-w-0">
+      <header className="flex min-h-8 items-center justify-between gap-3">
+        <AnswerModel answer={answer} />
+        {action}
+      </header>
+
+      <div className="mt-1.5 space-y-3">
+        {hasText && <Markdown text={answer.content} />}
+        {streaming && !hasText && (
+          <p className="flex items-center gap-2 text-soft">
+            <span className="thinking flex gap-1" aria-hidden="true">
+              <span className="size-1.5 rounded-full bg-current" />
+              <span className="size-1.5 rounded-full bg-current" />
+              <span className="size-1.5 rounded-full bg-current" />
+            </span>
+            Odotetaan vastausta
+          </p>
+        )}
+        {answer.status === 'stopped' && (
+          <p className="text-sm text-soft">{hasText ? 'Pysäytit vastauksen tähän.' : 'Pysäytit vastauksen ennen kuin se alkoi.'}</p>
+        )}
+        {answer.truncated && (
+          <p className="text-sm text-soft">Vastaus katkesi mallin enimmäispituuteen. Pyydä mallia jatkamaan.</p>
+        )}
+        {answer.error && <ErrorNotice error={answer.error} onRetry={onRetry} onPickModel={onPickModel} />}
+      </div>
+
+      <footer className="mt-2 -ml-2.5 flex flex-wrap items-center gap-x-0.5 gap-y-1">
+        {hasText && !streaming && (
+          <>
+            <Button variant="quiet" onClick={() => void copy(answer.content)}>
+              {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+              {copied ? 'Kopioitu' : copyLabel}
+            </Button>
+            <SpeechControls id={id} text={answer.content} />
+          </>
+        )}
+        {!streaming && !answer.error && onRetry && (
+          <Button variant="quiet" onClick={onRetry} title="Pyydä uusi vastaus samaan kysymykseen">
+            <RotateCcw size={14} aria-hidden="true" /> Uudestaan
+          </Button>
+        )}
+        {elapsed !== null && (
+          <span className="px-2.5 text-[13px] text-soft tabular-nums">
+            {formatSeconds(elapsed)}
+            {answer.cost !== null && answer.cost > 0 && ` · ${formatMoney(answer.cost)}`}
+          </span>
+        )}
+      </footer>
+      <span role="status" className="sr-only">
+        {streaming ? 'Malli vastaa' : 'Vastaus on valmis'}
+      </span>
+    </article>
+  );
+});
