@@ -1,4 +1,4 @@
-/** Salaus Web Crypto -rajapinnalla, joten sama koodi toimii Nodessa ja Netlify Edgessä. */
+/** Salaus Web Crypto -rajapinnalla, joten sama koodi toimii Nodessa, Cloudflaressa ja Netlify Edgessä. */
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();

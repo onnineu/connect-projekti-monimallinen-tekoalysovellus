@@ -1,10 +1,11 @@
 /**
  * Selaintestit. Sovellus on oikea, mutta tekoäly-yritysten tilalla on
  * testipalvelin (mock-providers.mjs). Aja ensin: npm run build
+ * Lisävalinta --cloudflare ajaa sovelluksen Cloudflaren omassa ajoympäristössä (wrangler dev).
  * Vaatii Playwrightin: npm i -D playwright && npx playwright install chromium
  */
 import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { startMock } from './mock-providers.mjs';
 import { scenarios } from './scenarios.mjs';
@@ -17,10 +18,16 @@ const BASE = `http://localhost:${APP_PORT}`;
 const OUTPUT = new URL('./output/', import.meta.url).pathname;
 mkdirSync(OUTPUT, { recursive: true });
 
-const only = process.argv.slice(2);
+const args = process.argv.slice(2);
+const cloudflare = args.includes('--cloudflare');
+const only = args.filter((arg) => arg !== '--cloudflare');
 const mock = await startMock(MOCK_PORT);
-const server = spawn('npx', ['tsx', 'server/node.ts'], {
-  env: { ...process.env, PORT: String(APP_PORT), APP_SECRET: 'testisalaisuus-testisalaisuus-1234', TEST_PROVIDER_URL: `http://127.0.0.1:${MOCK_PORT}`, NODE_ENV: 'production' },
+const settings = { APP_SECRET: 'testisalaisuus-testisalaisuus-1234', TEST_PROVIDER_URL: `http://127.0.0.1:${MOCK_PORT}` };
+const command = cloudflare
+  ? ['wrangler', 'dev', '--port', APP_PORT, '--inspector-port', 0, '--show-interactive-dev-session=false', '--persist-to', `.wrangler/test-${APP_PORT}`, ...Object.entries(settings).flatMap(([name, value]) => ['--var', `${name}:${value}`])]
+  : ['tsx', 'server/node.ts'];
+const server = spawn('npx', command.map(String), {
+  env: { ...process.env, ...settings, PORT: String(APP_PORT), NODE_ENV: 'production', WRANGLER_SEND_METRICS: 'false', WRANGLER_HIDE_BANNER: 'true', CLOUDFLARE_CF_FETCH_ENABLED: 'false' },
   stdio: ['ignore', 'ignore', 'inherit'],
   detached: true,
 });
@@ -69,6 +76,7 @@ try {
 } finally {
   mock.close();
   process.kill(-server.pid);
+  if (cloudflare) rmSync(`.wrangler/test-${APP_PORT}`, { recursive: true, force: true });
 }
 console.log(failed ? `\n${failed} testiä epäonnistui` : '\nKaikki selaintestit menivät läpi');
 process.exit(failed ? 1 : 0);

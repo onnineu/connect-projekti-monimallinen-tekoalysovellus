@@ -29,6 +29,10 @@ export const PROVIDER_URLS: ProviderUrls = {
   deepseek: 'https://api.deepseek.com',
 };
 
+/** Testeissä kaikki yritykset korvataan yhdellä testipalvelimella. */
+export const testProviders = (url: string | undefined) =>
+  url ? (Object.fromEntries(AIS.map((ai) => [ai, `${url}/${ai}`])) as ProviderUrls) : undefined;
+
 /** Tarkistaa avaimen muodon, jotta yhden yrityksen avainta ei lähetetä vahingossa toiselle. */
 export function looksLikeKey(ai: Ai, key: string): boolean {
   if (!/^[\w.-]{20,400}$/.test(key)) return false;

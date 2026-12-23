@@ -31,7 +31,7 @@ Kun tekoäly on yhdistetty, logossa on vihreä piste, ja logon painaminen aloitt
 
 ## Käynnistys
 
-Tarvitset Node.js:n version 22 tai uudemman.
+Tarvitset Node.js:n version 22.19 tai uudemman.
 
 ```bash
 npm install
@@ -46,9 +46,22 @@ npm run build
 npm start              # avaa http://localhost:8787
 ```
 
-### Netlify
+### Julkaisu Cloudflareen
 
-Asetukset ovat valmiina tiedostossa `netlify.toml`. Lisää projektille ympäristömuuttuja `APP_SECRET` (vähintään 32 satunnaista merkkiä). Jos vaihdat sen, kaikki käyttäjät yhdistävät tekoälynsä uudelleen.
+Ilmainen taso riittää aloittamiseen: 100 000 pyyntöä päivässä, eikä sivun tiedostojen lataamista lasketa mukaan.
+
+1. Luo tili osoitteessa <https://dash.cloudflare.com/sign-up> ja vahvista sähköpostisi.
+2. Avaa [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages), paina *Create application* ja valitse *GitHub*.
+3. Anna Cloudflarelle lupa vain tähän repositorioon ja valitse se.
+4. Kirjoita nimeksi `connect-ai` ja kohtaan *Deploy command* `npm run deploy`. Paina *Save and Deploy*.
+
+Osoite on muotoa `connect-ai.<alidomain>.workers.dev`. Alidomain voi sisältää oman nimesi, joten tarkista se ja vaihda tarvittaessa kohdasta *Your subdomain*. Sen jälkeen jokainen `main`-haaran muutos julkaistaan automaattisesti.
+
+`npm run deploy` luo ensimmäisellä kerralla satunnaisen salaisuuden `APP_SECRET` suoraan Cloudflareen. Jos vaihdat sen, kaikki käyttäjät yhdistävät tekoälynsä uudelleen. Asetukset ovat tiedostossa `wrangler.jsonc`.
+
+### Julkaisu Netlifyyn
+
+Asetukset ovat valmiina tiedostoissa `netlify.toml` ja `public/_headers`. Lisää projektille ympäristömuuttuja `APP_SECRET` (vähintään 32 satunnaista merkkiä). Jos vaihdat sen, kaikki käyttäjät yhdistävät tekoälynsä uudelleen.
 
 ### Versio Claudeen
 
@@ -84,6 +97,7 @@ Eroavat kohdat löytyvät koodista haulla `IN_CLAUDE`. Mallien nimet ovat tiedos
 npm run typecheck
 npm test                          # yksikkötestit
 npm run build && npm run test:e2e # selaintestit, vaatii Playwrightin
+npm run build && npm run test:cloudflare   # samat selaintestit Cloudflaren ajoympäristössä
 npm run build:claude && npm run test:claude # Claudessa julkaistavan version selaintestit
 ```
 

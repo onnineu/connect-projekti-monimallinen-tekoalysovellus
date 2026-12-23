@@ -4,5 +4,6 @@ dist-edge
 dist-claude
 .env
 .netlify
+.wrangler
 *.log
 tests/e2e/output

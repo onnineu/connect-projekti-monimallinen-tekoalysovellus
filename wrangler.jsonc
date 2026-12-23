@@ -1,0 +1,19 @@
+{
+  // Cloudflare Workers -asetukset. Julkaisu: npm run deploy
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "connect-ai",
+  "main": "server/cloudflare.ts",
+  "compatibility_date": "2026-12-17",
+  "minify": true,
+  "workers_dev": true,
+  "preview_urls": false,
+  // Pyyntöjä ei kirjata lokiin.
+  "observability": { "enabled": false },
+  "assets": {
+    "directory": "dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  // Julkaisu keskeytyy, jos salaisuus puuttuu. scripts/deploy.mjs luo sen ensimmäisellä kerralla.
+  "secrets": { "required": ["APP_SECRET"] }
+}
