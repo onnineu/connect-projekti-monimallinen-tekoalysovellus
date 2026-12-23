@@ -1,5 +1,5 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/hanken-grotesk';
+@import '@fontsource-variable/figtree';
 
 @custom-variant hover (@media (hover: hover) { &:hover });
 
@@ -21,6 +21,9 @@
   --gpt: #3fbf95;
   --gemini: #a68cff;
   --auto: #9aa4b5;
+  --logo-dot-1: #ffffff;
+  --logo-dot-2: #ffffff;
+  --logo-dot-3: #f0dcff;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px rgb(0 0 0 / 0.35);
 }
 
@@ -42,11 +45,14 @@
   --gpt: #12805d;
   --gemini: #6a4bd8;
   --auto: #566173;
+  --logo-dot-1: #1048df;
+  --logo-dot-2: #5c49e9;
+  --logo-dot-3: #6447ec;
   --shadow: 0 1px 2px rgb(23 28 38 / 0.06), 0 12px 32px rgb(23 28 38 / 0.12);
 }
 
 @theme inline {
-  --font-sans: 'Hanken Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);

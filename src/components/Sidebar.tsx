@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { isStreaming, MAX_PANELS, useChats } from '../store/chats.ts';
 import { useCompare } from '../store/compare.ts';
 import { useUi, type View } from '../store/ui.ts';
-import { Logo, ModelMark } from './Brand.tsx';
+import { Wordmark, ModelMark } from './Brand.tsx';
 import { Button, IconButton } from './Button.tsx';
 import { Menu, type MenuItem } from './Menu.tsx';
 
@@ -47,9 +47,7 @@ function SidebarContent({ close }: { close: () => void }) {
   return (
     <>
       <div className="flex h-14 items-center justify-between pr-2.5 pl-4">
-        <span className="flex items-center gap-2.5 text-lg font-bold tracking-tight">
-          <Logo /> Connect
-        </span>
+        <Wordmark />
         <IconButton label="Sulje valikko" className="lg:hidden" onClick={close}>
           <X size={18} />
         </IconButton>

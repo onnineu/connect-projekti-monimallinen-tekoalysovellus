@@ -67,7 +67,7 @@ export function startMock(port) {
     }
     if (!validKeys.has(keyOf(req))) return json(res, 401, { error: { code: 401, message: 'User not found.' } });
     if (route === 'GET /api/v1/key') {
-      return json(res, 200, { data: { label: 'Connect', limit: 2, limit_remaining: 1.75, usage: 0.25, expires_at: '2027-03-23T00:00:00Z' } });
+      return json(res, 200, { data: { label: 'Connect AI', limit: 2, limit_remaining: 1.75, usage: 0.25, expires_at: '2027-03-23T00:00:00Z' } });
     }
     if (route === 'GET /api/v1/credits') return json(res, 200, { data: { total_credits: 10, total_usage: 1.5 } });
     if (route !== 'POST /api/v1/chat/completions') return json(res, 404, { error: { code: 404, message: 'Not found' } });

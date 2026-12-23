@@ -20,7 +20,7 @@ export class OpenRouter {
     url.searchParams.set('code_challenge', params.challenge);
     url.searchParams.set('code_challenge_method', 'S256');
     url.searchParams.set('state', params.state);
-    url.searchParams.set('key_label', 'Connect');
+    url.searchParams.set('key_label', 'Connect AI');
     url.searchParams.set('expiration', '90-days');
     return url.toString();
   }
@@ -49,7 +49,7 @@ export class OpenRouter {
         authorization: `Bearer ${key}`,
         'content-type': 'application/json',
         'http-referer': appUrl,
-        'x-openrouter-title': 'Connect',
+        'x-openrouter-title': 'Connect AI',
       },
       body: JSON.stringify(body),
       signal,

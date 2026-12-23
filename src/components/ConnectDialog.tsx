@@ -32,7 +32,7 @@ function ConnectOptions() {
         </div>
       )}
       <p>
-        Connect käyttää tekoälymalleja OpenRouter-palvelun kautta. Maksat vain omasta käytöstäsi suoraan OpenRouterille, etkä
+        Connect AI käyttää tekoälymalleja OpenRouter-palvelun kautta. Maksat vain omasta käytöstäsi suoraan OpenRouterille, etkä
         tarvitse erillisiä tilejä Claudeen, ChatGPT:hen tai Geminiin.
       </p>
       <a href={LOGIN_URL} className={buttonClass('primary', 'mt-4 h-11 w-full')}>
@@ -40,7 +40,7 @@ function ConnectOptions() {
         <ArrowRight size={17} aria-hidden="true" />
       </a>
       <p className="mt-2 text-sm text-soft">
-        Kirjaudut OpenRouterin omalla sivulla ja palaat sitten tänne. Connect ei näe salasanaasi.
+        Kirjaudut OpenRouterin omalla sivulla ja palaat sitten tänne. Connect AI ei näe salasanaasi.
       </p>
       <KeyForm />
     </>
@@ -169,7 +169,7 @@ function Account() {
           Irrota tili
         </Button>
         <p className="mt-2 text-sm text-soft">
-          Connect unohtaa avaimen heti, ja keskustelut jäävät selaimeesi. Avain on silti olemassa OpenRouterissa, kunnes{' '}
+          Connect AI unohtaa avaimen heti, ja keskustelut jäävät selaimeesi. Avain on silti olemassa OpenRouterissa, kunnes{' '}
           <a href={status.keyUrl} target="_blank" rel="noopener noreferrer" className="text-accent underline underline-offset-2">
             poistat sen siellä
           </a>

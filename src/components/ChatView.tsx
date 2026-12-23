@@ -8,7 +8,7 @@ import { isStreaming, useChats } from '../store/chats.ts';
 import { useModels } from '../store/models.ts';
 import { useUi } from '../store/ui.ts';
 import { AnswerBlock } from './AnswerBlock.tsx';
-import { ModelMark } from './Brand.tsx';
+import { ModelMark, Wordmark } from './Brand.tsx';
 import { IconButton } from './Button.tsx';
 import { Composer } from './Composer.tsx';
 import { Menu } from './Menu.tsx';
@@ -184,6 +184,8 @@ function EmptyChat({ model, compact }: { model: string; compact: boolean }) {
 
   return (
     <div className="mx-auto flex min-h-full max-w-xl flex-col justify-center px-6 py-10">
+      {/* Leveällä näytöllä nimi on jo sivupalkissa. */}
+      <Wordmark className="mb-6 lg:hidden" />
       <h1 className="text-[28px] leading-tight font-bold tracking-tight text-balance sm:text-4xl">Mitä haluat kysyä?</h1>
       <p className="mt-3 text-soft sm:text-base">
         Kirjoita viesti alle. Voit vaihtaa mallia yläreunasta milloin tahansa ja jatkaa samaa keskustelua.

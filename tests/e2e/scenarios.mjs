@@ -434,6 +434,7 @@ export const scenarios = {
       await connect(page, base);
       const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
       const dark = await background();
+      check('Nimi on Connect AI', (await page.title()).startsWith('Connect AI') && (await page.getByText('Connect AI', { exact: true }).filter({ visible: true }).count()) === 1);
       check('Tumma on oletus', dark === 'rgb(15, 18, 24)');
       await ask(page, 'Mikä on Suomen pääkaupunki?');
       await settled(page);

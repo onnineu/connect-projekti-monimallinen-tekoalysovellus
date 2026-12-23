@@ -48,4 +48,4 @@ function endQuietly(response: Response): Response {
   return new Response(body, response);
 }
 
-serve({ fetch: async (request) => endQuietly(await server.fetch(request)), port }, () => console.log(`Connect-palvelin: http://localhost:${port}`));
+serve({ fetch: async (request) => endQuietly(await server.fetch(request)), port }, () => console.log(`Connect AI -palvelin: http://localhost:${port}`));

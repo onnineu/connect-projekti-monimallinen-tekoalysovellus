@@ -1,4 +1,4 @@
-# Connect
+# Connect AI
 
 Claude, GPT ja Gemini samassa sovelluksessa. Keskustele mallien kanssa rinnakkain, vertaa vastauksia ja yhdistä ne yhdeksi. Jokainen käyttäjä yhdistää oman OpenRouter-tilinsä ja maksaa vain omasta käytöstään.
 
@@ -75,4 +75,4 @@ Selaintesteissä mallilista on oikea, mutta kirjautuminen ja vastaukset tulevat 
 - **Ääneen lukeminen** vaatii, että laitteessa tai selaimessa on suomenkielinen ääni.
 - **Saldo** näkyy vain, jos OpenRouter antaa sen kyseiselle avaimelle.
 - Keskustelut eivät siirry laitteiden välillä.
-- **Netlifyn oma skripti:** ilmaistaso lisää sivulle skriptin, jonka sivun suojausasetus (CSP) estää osittain. Siksi selaimen konsolissa näkyy yksi virhe. Se ei vaikuta Connectin toimintaan.
+- **Netlifyn oma skripti:** ilmaistaso lisää sivulle skriptin, jonka sivun suojausasetus (CSP) estää osittain. Siksi selaimen konsolissa näkyy yksi virhe. Se ei vaikuta sovelluksen toimintaan.
