@@ -6,7 +6,7 @@ Claude, ChatGPT, Gemini, Grok, Mistral ja DeepSeek samassa sovelluksessa. Keskus
 
 *Kuvien vastaukset ovat testipalvelimen esimerkkejä. Lisää kuvia on kansiossa `docs`.*
 
-Julkaistu versio: <https://connect-tekoaly.netlify.app> (siellä on vielä vanhempi versio)
+Julkaistu versio: <https://connect-ai.connectai.workers.dev>
 
 ## Tekoälyn yhdistäminen
 
@@ -50,6 +50,10 @@ npm start              # avaa http://localhost:8787
 
 Ilmainen taso riittää aloittamiseen: 100 000 pyyntöä päivässä, eikä sivun tiedostojen lataamista lasketa mukaan.
 
+Sovellus on julkaistu tilille Workerina `connect-ai`. GitHubia ei ole vielä yhdistetty, joten `main`-haaran muutokset eivät päivity sivulle itsestään. Automaattisen julkaisun saa käyttöön Workerin kohdasta *Settings* › *Builds* › *Connect*: valitse tämä repositorio ja kirjoita kohtaan *Deploy command* `npm run deploy`.
+
+Uudelle tilille julkaisu tehdään näin:
+
 1. Luo tili osoitteessa <https://dash.cloudflare.com/sign-up> ja vahvista sähköpostisi.
 2. Avaa [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages), paina *Create application* ja valitse *GitHub*.
 3. Anna Cloudflarelle lupa vain tähän repositorioon ja valitse se.
@@ -60,6 +64,8 @@ Osoite on muotoa `connect-ai.<alidomain>.workers.dev`. Alidomain voi sisältää
 `npm run deploy` luo ensimmäisellä kerralla satunnaisen salaisuuden `APP_SECRET` suoraan Cloudflareen. Jos vaihdat sen, kaikki käyttäjät yhdistävät tekoälynsä uudelleen. Asetukset ovat tiedostossa `wrangler.jsonc`.
 
 ### Julkaisu Netlifyyn
+
+Osoitteessa <https://connect-tekoaly.netlify.app> on vielä sovelluksen vanha versio.
 
 Asetukset ovat valmiina tiedostoissa `netlify.toml` ja `public/_headers`. Lisää projektille ympäristömuuttuja `APP_SECRET` (vähintään 32 satunnaista merkkiä). Jos vaihdat sen, kaikki käyttäjät yhdistävät tekoälynsä uudelleen.
 
